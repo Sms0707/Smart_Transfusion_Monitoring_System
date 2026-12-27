@@ -2,6 +2,16 @@
 #include <Arduino.h>
 #include "secrets.h"
 
+// PIN for changing settings from the dashboard. Define WEB_PIN in secrets.h.
+// An empty PIN disables web settings (emergency clamp and mute still work).
+#ifndef WEB_PIN
+  #define WEB_PIN ""
+#endif
+const uint8_t  PIN_MAX_FAILURES = 5;
+const uint32_t PIN_LOCKOUT_MS   = 30000UL;
+const uint32_t TARE_TIMEOUT_MS  = 3000UL;
+const uint8_t  TARE_SAMPLES     = 10;
+
 // ---- Network & mDNS ----------------------------------------------
 #define MDNS_HOSTNAME "dripometer"
 #define WIFI_RETRY_INTERVAL_MS 10000UL
