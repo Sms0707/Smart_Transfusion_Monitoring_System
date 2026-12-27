@@ -172,8 +172,9 @@
     font-size:clamp(14px,3.2vw,16px);line-height:1.45;letter-spacing:.1em;
     color:var(--lcd-txt);text-shadow:0 0 8px rgba(180,220,255,.45);
     box-shadow:inset 0 2px 10px rgba(0,0,0,.45);
-    white-space:pre;overflow:hidden;
+    overflow:hidden;
   }
+  .lcd div{white-space:pre}
 
   /* ---- Simulator Controls ---- */
   .presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
@@ -217,6 +218,15 @@
   .log-t{color:var(--dim);margin-right:8px}
   .log-crit{color:var(--crit)} .log-warn{color:var(--warn)} .log-ok{color:var(--ok)}
 
+  .simtag{margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--warn)}
+  .hint{font-size:12px;color:var(--dim);margin:10px 0 0}
+  #notice{margin-top:12px;padding:11px 14px;border:1px solid var(--warn);border-radius:6px;color:var(--warn);font-weight:600}
+  .bedside{width:100%;margin-top:12px;padding:13px;border-width:2px}
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--rule);border-radius:8px;padding:18px;width:min(340px,92vw)}
+  dialog::backdrop{background:rgba(0,0,0,.65)}
+  dialog p{margin:0 0 12px}
+  dialog input{font:inherit;width:100%;padding:8px 10px;background:var(--bg);color:var(--text);border:1px solid var(--rule);border-radius:5px}
+  [hidden]{display:none!important}
   footer{
     margin-top:22px;padding-top:14px;border-top:1px solid var(--rule);
     font-size:12px;color:var(--dim);line-height:1.6;
@@ -237,6 +247,8 @@
 </header>
 
 <div id="banner" role="status" aria-live="assertive"></div>
+
+<div id="notice" role="alert" hidden></div>
 
 <div id="persistBar" role="status" aria-live="polite">
   <div class="phead">
@@ -275,19 +287,20 @@
         <span>Live Vitals (EMA &alpha; = 0.20 &middot; 4 Hz Sampling)</span>
         <span style="font-weight:400;text-transform:none;letter-spacing:0">3.0s hold prevents false alarms</span>
       </div>
+      <p class="simtag">SIMULATED VITALS &mdash; no patient sensors are connected</p>
       <section class="vitals">
         <div class="vcell">
-          <p class="label">Blood pressure (EMA)</p>
+          <p class="label">Blood pressure (simulated)</p>
           <div class="vnum bp num" id="bp">120<small>mmHg</small></div>
           <div class="vsub">Drop: <span id="bpDrop" class="num">0.0</span>% &middot; Cut &lt;<span id="bpCut" class="num">90</span></div>
         </div>
         <div class="vcell">
-          <p class="label">Respiratory rate (EMA)</p>
+          <p class="label">Respiratory rate (simulated)</p>
           <div class="vnum rr num" id="rr">14<small>bpm</small></div>
           <div class="vsub" id="rrRule">Cutoff: &gt;20 bpm</div>
         </div>
         <div class="vcell">
-          <p class="label">Temperature (EMA)</p>
+          <p class="label" id="tempLabel">Temperature (simulated)</p>
           <div class="vnum temp num" id="temp">36.6<small>&deg;C</small></div>
           <div class="vsub">Cutoff: &ge;38.0 &deg;C</div>
         </div>
@@ -305,7 +318,7 @@
         </div>
         <p class="sub">Flow <b id="flow" class="num">96</b> mL/hr &nbsp;&middot;&nbsp; target <b id="target" class="num">10&ndash;60</b> drops/min</p>
         <canvas id="trace" aria-label="Drip rate trace"></canvas>
-        <div class="axis"><span>History</span><span>Live</span></div>
+        <div class="axis"><span>5 min ago</span><span>now</span></div>
       </section>
 
       <div class="grid3">
@@ -328,12 +341,12 @@
 
       <div class="actions">
         <button class="danger" id="btnClamp">Emergency clamp</button>
-        <button class="safe" id="btnRelease">Release valve</button>
         <button class="primary" id="btnMute">Silence buzzer</button>
         <button id="btnAudio">Sound: Off</button>
-        <button id="btnTare">Refill / Tare</button>
+        <button id="btnTare">Zero scale</button>
         <button id="btnReset">Reset drops</button>
       </div>
+      <p class="hint">The dashboard can clamp the valve but cannot release it. Release is only possible at the bedside.<span id="pinHint"> Demo settings PIN: <b>1234</b></span></p>
     </div>
   </div>
 
@@ -381,6 +394,7 @@
           <div id="lcd0">BP:120 RR:14 OK </div>
           <div id="lcd1">D:32/m  T:36.6C </div>
         </div>
+        <button class="safe bedside" id="btnBedside">Bedside button (GPIO 27): clamp / release</button>
       </div>
     </div>
 
@@ -409,13 +423,18 @@
           <input id="slRr" type="range" min="8" max="65" step="1" value="14">
         </div>
         <div class="srow">
-          <div class="shead"><span>Raw Temp Input (MAX30205)</span><b id="rawTempVal" class="num">36.6 &deg;C</b></div>
+          <div class="shead"><span>Raw Temp Input (no sensor fitted yet)</span><b id="rawTempVal" class="num">36.6 &deg;C</b></div>
           <input id="slTemp" type="range" min="35.5" max="40.0" step="0.1" value="36.6">
         </div>
         <div class="srow">
           <div class="shead"><span>Simulated Drip Rate (LDR)</span><b id="rawRateVal" class="num">32 drops/min</b></div>
           <input id="slRate" type="range" min="0" max="80" step="1" value="32">
         </div>
+      </div>
+
+      <div class="actions">
+        <button class="small" id="btnNewBag">Hang new 500 mL bag</button>
+        <button class="small" id="btnRestart">Simulate power restart</button>
       </div>
 
       <div class="toggle-row">
@@ -433,9 +452,20 @@
   </div>
 </div>
 
+<dialog id="ask">
+  <form method="dialog">
+    <p id="askText"></p>
+    <input id="askPin" type="password" inputmode="numeric" autocomplete="off" aria-label="Settings PIN">
+    <div class="actions">
+      <button value="cancel" formnovalidate>Cancel</button>
+      <button value="ok" class="primary">OK</button>
+    </div>
+  </form>
+</dialog>
+
 <footer>
-  <strong>TransfusionGuard Prototype</strong> &mdash; Academic coursework demo, not a certified medical device.
-  Auto-detects hosting environment: connects to live ESP32 WebSockets (<code>ws://&lt;ip&gt;/ws</code>) on local Wi-Fi, or runs an identical 4 Hz browser simulation of the EMA filter, 3-second persistence window, and latched pinch valve when hosted on Vercel or opened offline.
+  <strong>TransfusionGuard Prototype</strong> &mdash; Academic coursework demo, not a certified medical device. Vitals are simulated.
+  Served by the ESP32 it shows live device data; hosted elsewhere or opened as a file it runs a browser simulation of the firmware logic.
 </footer>
 
 <script>
@@ -449,11 +479,14 @@ const EMA_ALPHA = 0.20;
 const REACTION_PERSIST_MS = 3000;
 const BP_DROP_CUTOFF_PCT = 30.0;
 const TEMP_FEVER_CUTOFF_C = 38.0;
-const HISTORY = 120;
+const WINDOW_MS = 300000;
+const DEMO_PIN = "1234";
+const STORE_KEY = "tguard-demo";
 
 const history = [];
 let mode = "sim"; // "live" (ESP32 WS) or "sim" (Vercel / Browser Demo)
 let socket = null, profileSynced = false;
+let webPin = null, noticeTimer = null, pollTimer = null, lastPrio = 0, lastMuted = false;
 let audioEnabled = false, audioCtx = null, beepTimer = null;
 
 /* ==================================================================
@@ -485,6 +518,22 @@ const sim = {
   lastAlarm: "Infusion normal",
   falseDipTimer: null
 };
+
+/* Stands in for the ESP32's flash memory: clamp, profile and bag survive a reload */
+function saveState() {
+  if (mode !== "sim") return;
+  try {
+    const { peds, age, baseBp, valveClosed, manualStop, lastReason, vol, drops, infused } = sim;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ peds, age, baseBp, valveClosed, manualStop, lastReason, vol, drops, infused }));
+  } catch (e) {}
+}
+function restoreState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (saved) Object.assign(sim, saved);
+  } catch (e) {}
+  if (sim.valveClosed) sim.rate = 0;
+}
 
 /* ==================================================================
    Clinical Cutoff Math (Identical to TransfusionGuard.ino)
@@ -652,6 +701,7 @@ function stepSimulator() {
     updateBuzzerCadence(prio, now < sim.mutedUntil);
   }
 
+  saveState();
   const pushTrace = (now - lastTraceMs) >= 1000;
   if (pushTrace) lastTraceMs = now;
 
@@ -691,6 +741,7 @@ function clampSim(reason, manual) {
   document.getElementById("persistBar").classList.remove("show");
   logEvent(`VALVE CLAMPED (${manual ? "MANUAL" : "AUTO"}): ${reason}`, "log-crit");
   updateBuzzerCadence(4, false);
+  saveState();
 }
 
 function releaseSim() {
@@ -698,88 +749,144 @@ function releaseSim() {
   sim.manualStop = false;
   sim.breachSince = 0;
   sim.lastReason = "Vitals normal";
-  logEvent("Valve RELEASED by operator — infusion resumed.", "log-ok");
+  logEvent("Valve RELEASED at the bedside — infusion resumed.", "log-ok");
   updateBuzzerCadence(0, false);
+  saveState();
 }
 
 /* ==================================================================
    Auto-Detect Hosting Mode (ESP32 Live WS vs Vercel/Offline Demo)
 ================================================================== */
-function initConnection() {
-  const isHttpLocal = location.protocol === "http:" &&
-                      location.hostname !== "" &&
-                      !location.hostname.endsWith(".vercel.app") &&
-                      !location.hostname.endsWith(".github.io");
-
-  if (!isHttpLocal) {
-    startDemoMode("Hosted interactive demo (Vercel / offline)");
-    return;
-  }
-
-  try {
-    let settled = false;
-    socket = new WebSocket(`ws://${location.host}/ws`);
-    const timeout = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        try { socket.close(); } catch (e) {}
-        startDemoMode("No ESP32 WebSocket detected — running interactive demo");
-      }
-    }, 1800);
-
-    socket.onopen = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      mode = "live";
-      document.getElementById("modePill").textContent = "LIVE ESP32";
-      document.getElementById("modePill").classList.remove("demo");
-      document.getElementById("dot").className = "dot live";
-      document.getElementById("connText").textContent = "ESP32 Connected";
-      document.getElementById("simCard").style.display = "none";
-      logEvent("Connected to live ESP32 WebSocket stream.", "log-ok");
-    };
-    socket.onmessage = ev => { try { render(JSON.parse(ev.data), true); } catch (e) {} };
-    socket.onerror = () => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timeout);
-        startDemoMode("ESP32 offline — switched to interactive demo");
-      }
-    };
-  } catch (e) {
-    startDemoMode("Interactive browser demo active");
-  }
+// True when the page is served by the monitor itself. In that case it must
+// never fall back to made-up data.
+function servedByDevice() {
+  const h = location.hostname;
+  return location.protocol === "http:" &&
+         (h.endsWith(".local") || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h));
 }
 
-function startDemoMode(note) {
-  mode = "sim";
-  document.getElementById("modePill").textContent = "DEMO SIM";
-  document.getElementById("modePill").classList.add("demo");
-  document.getElementById("dot").className = "dot sim";
-  document.getElementById("connText").textContent = "Interactive Demo";
-  // Seed initial history so chart renders immediately
-  if (history.length === 0) {
-    for (let i = 0; i < 35; i++) history.push(32 + (Math.random() - 0.5) * 2.5);
+function setLink(up) {
+  document.getElementById("dot").className = up ? "dot live" : "dot";
+  document.getElementById("connText").textContent = up ? "ESP32 Connected" : "NO CONNECTION - data is stale";
+}
+
+function connectLive() {
+  socket = new WebSocket(`ws://${location.host}/ws`);
+  socket.onopen = () => {
+    setLink(true);
+    clearInterval(pollTimer); pollTimer = null;
+    logEvent("Connected to live ESP32 WebSocket stream.", "log-ok");
+  };
+  socket.onmessage = ev => {
+    try {
+      const d = JSON.parse(ev.data);
+      if (d.notice) { if (d.badPin) webPin = null; showNotice(d.notice); return; }
+      renderLive(d);
+    } catch (e) {}
+  };
+  socket.onclose = () => {
+    setLink(false);
+    if (!pollTimer) pollTimer = setInterval(() => {
+      fetch("/status").then(r => r.json()).then(renderLive).catch(() => {});
+    }, 2000);
+    setTimeout(connectLive, 3000);
+  };
+}
+
+function renderLive(d) {
+  const muted = !!d.muted;
+  if (d.prio !== lastPrio || muted !== lastMuted) {
+    lastPrio = d.prio; lastMuted = muted;
+    updateBuzzerCadence(d.prio, muted);
   }
-  logEvent(note, "log-ok");
+  render(d, true);
+}
+
+function initConnection() {
+  if (servedByDevice()) {
+    mode = "live";
+    document.getElementById("modePill").textContent = "LIVE ESP32";
+    document.getElementById("modePill").classList.remove("demo");
+    document.getElementById("tempLabel").textContent = "Temperature (no sensor)";
+    ["simCard", "btnBedside", "pinHint"].forEach(id => document.getElementById(id).hidden = true);
+    setLink(false);
+    connectLive();
+    return;
+  }
+  mode = "sim";
+  restoreState();
+  const now = Date.now();
+  if (!sim.valveClosed) {
+    for (let i = 35; i > 0; i--) history.push({ t: now - i * 1000, v: 32 + (Math.random() - 0.5) * 2.5 });
+  }
+  logEvent("Interactive browser demo running.", "log-ok");
+  if (sim.valveClosed) logEvent(`Restarted: valve restored CLAMPED (${sim.lastReason}).`, "log-crit");
+}
+
+/* ==================================================================
+   Commands, notices and dialogs
+================================================================== */
+function showNotice(text) {
+  const el = document.getElementById("notice");
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { el.hidden = true; }, 8000);
+}
+
+// In-page dialog (browser pop-ups are blocked in some previews)
+function ask(text, needPin) {
+  const box = document.getElementById("ask");
+  const pin = document.getElementById("askPin");
+  document.getElementById("askText").textContent = text;
+  pin.hidden = !needPin;
+  pin.value = "";
+  box.returnValue = "cancel";
+  box.showModal();
+  return new Promise(resolve => {
+    box.addEventListener("close", () => {
+      resolve(box.returnValue === "ok" ? (needPin ? pin.value : true) : null);
+    }, { once: true });
+  });
+}
+
+function sendLive(cmd) {
+  if (socket && socket.readyState === WebSocket.OPEN) { socket.send(cmd); return; }
+  showNotice(cmd === "clamp"
+    ? "NOT SENT: no connection. Press the bedside button to clamp."
+    : "Not sent: no connection to the monitor.");
+}
+
+// Profile, zero scale and reset need the PIN. Clamp and mute do not.
+async function sendProtected(cmd, question) {
+  if (question && !(await ask(question, false))) return;
+  const pin = webPin || await ask("Enter the settings PIN", true);
+  if (!pin) return;
+  if (mode === "live") {
+    webPin = pin;
+    sendLive(`auth:${pin}:${cmd}`);
+  } else if (pin !== DEMO_PIN) {
+    showNotice("Wrong PIN. Nothing was changed.");
+  } else {
+    webPin = pin;
+    applyDemo(cmd);
+  }
 }
 
 function sendCommand(cmd) {
-  if (mode === "live" && socket && socket.readyState === WebSocket.OPEN) {
-    socket.send(cmd);
-    return;
-  }
-  // Handle locally in Demo Mode
+  if (mode === "live") sendLive(cmd);
+  else applyDemo(cmd);
+}
+
+function applyDemo(cmd) {
   if (cmd === "clamp") clampSim("Remote emergency clamp", true);
-  else if (cmd === "release") releaseSim();
   else if (cmd === "mute") {
     sim.mutedUntil = Date.now() + 120000;
     logEvent("Buzzer silenced for 120s (visual alarm stays active).", "log-warn");
     updateBuzzerCadence(sim.lastPrio, true);
   } else if (cmd === "tare") {
-    sim.vol = BAG_ML;
-    logEvent("Scale tared / fresh 500 mL saline bag mounted.", "log-ok");
+    sim.vol = 0;
+    logEvent("Scale zeroed. Fluid reads 0 until a new bag is hung.", "log-warn");
   } else if (cmd === "reset") {
     sim.drops = 0; sim.infused = 0;
     logEvent("Drop counter and infused total reset.", "");
@@ -791,6 +898,7 @@ function sendCommand(cmd) {
     sim.breachSince = 0;
     logEvent(`Profile updated: ${sim.peds ? "Pediatric" : "Adult"}, ${sim.age}y, Base BP ${sim.baseBp} mmHg.`, "log-ok");
   }
+  saveState();
 }
 
 /* ==================================================================
@@ -799,6 +907,13 @@ function sendCommand(cmd) {
 function pad16(s) {
   const clean = String(s).slice(0, 16);
   return clean + " ".repeat(Math.max(0, 16 - clean.length));
+}
+
+// Scrolls reasons longer than 16 characters, one step every 500 ms
+function lcdScroll(text) {
+  const span = Math.max(0, text.length - 16);
+  const step = Math.floor(Date.now() / 500) % (span + 3);
+  return text.slice(Math.min(step, span));
 }
 
 function render(d, appendTrace = true) {
@@ -822,7 +937,7 @@ function render(d, appendTrace = true) {
   // 16x2 I2C LCD Mirror (Exact layout from updateLcd())
   if (d.valveClosed) {
     document.getElementById("lcd0").textContent = pad16("!! INFUSION STOP");
-    document.getElementById("lcd1").textContent = pad16(d.reason || d.alarm);
+    document.getElementById("lcd1").textContent = pad16(lcdScroll(d.reason || d.alarm));
   } else {
     const st = d.prio === 0 ? "OK " : "ALM";
     document.getElementById("lcd0").textContent = pad16(
@@ -901,8 +1016,9 @@ function render(d, appendTrace = true) {
   document.getElementById("btnMute").textContent = d.muted ? "Buzzer silenced" : "Silence buzzer";
 
   if (appendTrace) {
-    history.push(d.rate);
-    while (history.length > HISTORY) history.shift();
+    const now = Date.now();
+    history.push({ t: now, v: d.rate });
+    while (history.length && now - history[0].t > WINDOW_MS) history.shift();
   }
   drawTrace(critical ? "--crit" : elevated ? "--warn" : "--rate");
 }
@@ -928,7 +1044,7 @@ function drawTrace(colourVar) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   ctx.clearRect(0, 0, w, h);
 
-  const peak = Math.max(RATE_MAX * 1.25, ...history, 1);
+  const peak = Math.max(RATE_MAX * 1.25, ...history.map(p => p.v), 1);
   const y = v => h - (v / peak) * h;
 
   ctx.fillStyle = "rgba(124,231,196,.055)";
@@ -942,25 +1058,25 @@ function drawTrace(colourVar) {
   });
 
   if (history.length < 2) return;
-  const step = w / (HISTORY - 1);
-  const x = i => w - (history.length - 1 - i) * step;
+  const newest = history[history.length - 1].t;
+  const x = i => w - (newest - history[i].t) / WINDOW_MS * w;
   const colour = css(colourVar);
 
   ctx.beginPath();
   ctx.moveTo(x(0), h);
-  history.forEach((v, i) => ctx.lineTo(x(i), y(v)));
+  history.forEach((p, i) => ctx.lineTo(x(i), y(p.v)));
   ctx.lineTo(x(history.length - 1), h);
   ctx.closePath();
   ctx.fillStyle = colour + "1f";
   ctx.fill();
 
   ctx.beginPath();
-  history.forEach((v, i) => i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)));
+  history.forEach((p, i) => i ? ctx.lineTo(x(i), y(p.v)) : ctx.moveTo(x(i), y(p.v)));
   ctx.strokeStyle = colour; ctx.lineWidth = 2;
   ctx.lineJoin = ctx.lineCap = "round";
   ctx.stroke();
 
-  const lastX = x(history.length - 1), lastY = y(history[history.length - 1]);
+  const lastX = x(history.length - 1), lastY = y(history[history.length - 1].v);
   ctx.beginPath(); ctx.arc(lastX, lastY, 3.5, 0, Math.PI * 2);
   ctx.fillStyle = colour; ctx.fill();
 }
@@ -1002,7 +1118,7 @@ document.getElementById("preNormal").onclick = () => {
   document.getElementById("inMode").value = "0";
   document.getElementById("inAge").value = "25";
   document.getElementById("inBaseBp").value = "120";
-  sendCommand("profile:0:25:120");
+  applyDemo("profile:0:25:120");
   setSliders(120, 14, 36.6, 32);
   logEvent("Preset loaded: Normal Adult vitals.", "");
 };
@@ -1032,7 +1148,7 @@ document.getElementById("prePeds").onclick = () => {
   document.getElementById("inMode").value = "1";
   document.getElementById("inAge").value = "4";
   document.getElementById("inBaseBp").value = "95";
-  sendCommand("profile:1:4:95");
+  applyDemo("profile:1:4:95");
   setSliders(95, 24, 36.7, 24);
   logEvent("Preset loaded: Pediatric 4 yr (BP cut <78 mmHg, RR cut \u226540 bpm).", "log-ok");
 };
@@ -1041,22 +1157,30 @@ document.getElementById("btnApplyProfile").onclick = () => {
   const m = document.getElementById("inMode").value;
   const a = parseFloat(document.getElementById("inAge").value) || 25;
   const b = parseFloat(document.getElementById("inBaseBp").value) || 120;
-  sendCommand(`profile:${m}:${a}:${b}`);
+  sendProtected(`profile:${m}:${a}:${b}`);
 };
 document.getElementById("btnClamp").onclick   = () => sendCommand("clamp");
-document.getElementById("btnRelease").onclick = () => {
-  if (confirm("Confirm patient is stable and release the pinch valve?")) sendCommand("release");
+document.getElementById("btnBedside").onclick = () => {
+  if (sim.valveClosed) releaseSim();
+  else clampSim("Manual emergency stop", true);
 };
+document.getElementById("btnNewBag").onclick = () => {
+  sim.vol = BAG_ML;
+  logEvent("New 500 mL saline bag hung.", "log-ok");
+  saveState();
+};
+document.getElementById("btnRestart").onclick = () => { saveState(); location.reload(); };
 document.getElementById("btnMute").onclick  = () => sendCommand("mute");
-document.getElementById("btnTare").onclick  = () => sendCommand("tare");
-document.getElementById("btnReset").onclick = () => {
-  if (confirm("Reset drop counter and infused total?")) sendCommand("reset");
-};
+document.getElementById("btnTare").onclick = () =>
+  sendProtected("tare", "Zero the scale? Only do this with NOTHING hanging on the hook.");
+document.getElementById("btnReset").onclick = () =>
+  sendProtected("reset", "Reset drop counter and infused total?");
 document.getElementById("btnAudio").onclick = e => {
   audioEnabled = !audioEnabled;
   e.target.textContent = audioEnabled ? "Sound: On" : "Sound: Off";
   if (audioEnabled) playBeep(660, 80);
-  updateBuzzerCadence(sim.lastPrio, Date.now() < sim.mutedUntil);
+  updateBuzzerCadence(mode === "live" ? lastPrio : sim.lastPrio,
+                      mode === "live" ? lastMuted : Date.now() < sim.mutedUntil);
 };
 document.getElementById("btnClearLog").onclick = () => {
   document.getElementById("eventLog").innerHTML = "";
