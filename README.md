@@ -5,7 +5,7 @@ An ESP32-based closed-loop infusion and transfusion safety monitor that combines
 > **Disclaimer:** Student engineering prototype built for academic coursework (Multidisciplinary Project). **Not a certified medical device** and must not be used on patients or with real blood products. Test exclusively with water or saline.
 
 ---
-
+Check out the sample web page: https://smarttransfusionmonitoringsystem.vercel.app/
 ## Key Features
 
 * **Closed-Loop Reaction Cutoff:** Automatically clamps the IV tubing via a high-torque servo pinch valve when blood pressure (BP), respiratory rate (RR), or temperature breaches clinical safety thresholds.
