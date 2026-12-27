@@ -1,0 +1,12 @@
+# Wi-Fi credentials (copy secrets.h.example -> secrets.h locally)
+TransfusionGuard/secrets.h
+
+# Build & IDE artifacts
+build/
+.pio/
+.vscode/
+*.bin
+*.elf
+*.map
+.DS_Store
+Thumbs.db
