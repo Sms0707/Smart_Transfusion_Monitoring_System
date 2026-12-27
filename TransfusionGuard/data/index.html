@@ -123,6 +123,10 @@
   button.primary{border-color:var(--warn);color:var(--warn)}
   button.danger{border-color:var(--crit);color:var(--crit);background:rgba(255,90,82,.08);font-weight:600}
   button.safe{border-color:var(--ok);color:var(--ok)}
+  #notice{margin-top:16px;padding:12px 16px;border:1px solid var(--warn);border-radius:4px;color:var(--warn);font-weight:600}
+  .simtag{margin:16px 0 0;font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--warn)}
+  .vitals{margin-top:6px!important}
+  .hint{margin:10px 0 0;font-size:13px;color:var(--dim)}
   footer{margin-top:22px;font-size:12px;color:var(--dim);line-height:1.6}
 </style>
 </head>
@@ -139,6 +143,7 @@
 </header>
 
 <div id="banner" role="status" aria-live="assertive"></div>
+<div id="notice" role="alert" hidden></div>
 
 <section class="profile" aria-label="Patient profile">
   <label class="field">Mode
@@ -156,19 +161,20 @@
   <button id="btnApplyProfile">Apply profile</button>
 </section>
 
+<p class="simtag">SIMULATED VITALS &mdash; no patient sensors are connected</p>
 <section class="vitals">
   <div class="vcell">
-    <p class="label">Blood pressure (EMA)</p>
+    <p class="label">Blood pressure (simulated)</p>
     <div class="vnum bp num" id="bp">--<small>mmHg</small></div>
     <div class="vsub">Drop: <span id="bpDrop" class="num">0.0</span>% &middot; Cut &lt;<span id="bpCut" class="num">90</span></div>
   </div>
   <div class="vcell">
-    <p class="label">Respiratory rate</p>
+    <p class="label">Respiratory rate (simulated)</p>
     <div class="vnum rr num" id="rr">--<small>bpm</small></div>
     <div class="vsub" id="rrRule">Cutoff: &gt;20 bpm</div>
   </div>
   <div class="vcell">
-    <p class="label">Temperature</p>
+    <p class="label">Temperature (no sensor)</p>
     <div class="vnum temp num" id="temp">--<small>&deg;C</small></div>
     <div class="vsub">Cutoff: &ge;38.0 &deg;C</div>
   </div>
@@ -202,11 +208,11 @@
 
 <div class="actions">
   <button class="danger" id="btnClamp">Emergency clamp</button>
-  <button class="safe" id="btnRelease">Release valve</button>
   <button class="primary" id="btnMute">Silence buzzer</button>
   <button id="btnTare">Zero scale</button>
   <button id="btnReset">Reset drops</button>
 </div>
+<p class="hint">A clamped valve can only be released with the bedside button.</p>
 
 <footer>
   Student prototype for coursework — not a medical device.
@@ -216,7 +222,7 @@
 <script>
 "use strict";
 const RATE_MIN = 10, RATE_MAX = 60, LOW_VOLUME_ML = 50, BAG_ML = 500;
-const HISTORY = 300;
+const WINDOW_MS = 300000;
 const history = [];
 let socket = null, fallbackTimer = null, reconnectDelay = 1000, profileSynced = false;
 
@@ -227,7 +233,13 @@ function connect(){
     reconnectDelay = 1000;
     clearInterval(fallbackTimer); fallbackTimer = null;
   };
-  socket.onmessage = ev => { try { render(JSON.parse(ev.data)); } catch(e){} };
+  socket.onmessage = ev => {
+    try {
+      const d = JSON.parse(ev.data);
+      if (d.notice){ if (d.badPin) webPin = null; notice(d.notice); return; }
+      render(d);
+    } catch(e){}
+  };
   socket.onclose = () => {
     setConnected(false);
     startFallbackPolling();
@@ -244,8 +256,27 @@ function startFallbackPolling(){
   }, 2000);
 }
 
+let webPin = null, noticeTimer = null;
+
+function notice(text){
+  const el = document.getElementById('notice');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { el.hidden = true; }, 8000);
+}
+
 function send(cmd){
-  if (socket && socket.readyState === WebSocket.OPEN) socket.send(cmd);
+  if (socket && socket.readyState === WebSocket.OPEN){ socket.send(cmd); return true; }
+  notice(cmd === 'clamp'
+    ? 'NOT SENT: no connection. Press the bedside button to clamp.'
+    : 'Not sent: no connection to the monitor.');
+  return false;
+}
+
+function sendProtected(cmd){
+  if (!webPin) webPin = prompt('Enter the settings PIN');
+  if (webPin) send(`auth:${webPin}:${cmd}`);
 }
 
 function setConnected(up){
@@ -338,8 +369,9 @@ function render(d){
   document.getElementById('btnMute').textContent =
     d.muted ? 'Buzzer silenced' : 'Silence buzzer';
 
-  history.push(d.rate);
-  while (history.length > HISTORY) history.shift();
+  const now = Date.now();
+  history.push({t: now, v: d.rate});
+  while (history.length && now - history[0].t > WINDOW_MS) history.shift();
   drawTrace(critical ? '--crit' : elevated ? '--warn' : '--rate');
 }
 
@@ -362,7 +394,7 @@ function drawTrace(colourVar){
   const w = canvas.clientWidth, h = canvas.clientHeight;
   ctx.clearRect(0, 0, w, h);
 
-  const peak = Math.max(RATE_MAX * 1.25, ...history, 1);
+  const peak = Math.max(RATE_MAX * 1.25, ...history.map(p => p.v), 1);
   const y = v => h - (v / peak) * h;
 
   ctx.fillStyle = 'rgba(124,231,196,.055)';
@@ -376,25 +408,25 @@ function drawTrace(colourVar){
   });
 
   if (history.length < 2) return;
-  const step = w / (HISTORY - 1);
-  const x = i => w - (history.length - 1 - i) * step;
+  const newest = history[history.length - 1].t;
+  const x = i => w - (newest - history[i].t) / WINDOW_MS * w;
   const colour = css(colourVar);
 
   ctx.beginPath();
   ctx.moveTo(x(0), h);
-  history.forEach((v, i) => ctx.lineTo(x(i), y(v)));
+  history.forEach((p, i) => ctx.lineTo(x(i), y(p.v)));
   ctx.lineTo(x(history.length - 1), h);
   ctx.closePath();
   ctx.fillStyle = colour + '1f';
   ctx.fill();
 
   ctx.beginPath();
-  history.forEach((v, i) => i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)));
+  history.forEach((p, i) => i ? ctx.lineTo(x(i), y(p.v)) : ctx.moveTo(x(i), y(p.v)));
   ctx.strokeStyle = colour; ctx.lineWidth = 2;
   ctx.lineJoin = ctx.lineCap = 'round';
   ctx.stroke();
 
-  const lastX = x(history.length - 1), lastY = y(history[history.length - 1]);
+  const lastX = x(history.length - 1), lastY = y(history[history.length - 1].v);
   ctx.beginPath(); ctx.arc(lastX, lastY, 3.5, 0, Math.PI * 2);
   ctx.fillStyle = colour; ctx.fill();
 }
@@ -403,16 +435,15 @@ document.getElementById('btnApplyProfile').onclick = () => {
   const mode   = document.getElementById('inMode').value;
   const age    = parseFloat(document.getElementById('inAge').value) || 25;
   const baseBp = parseFloat(document.getElementById('inBaseBp').value) || 120;
-  send(`profile:${mode}:${age}:${baseBp}`);
+  sendProtected(`profile:${mode}:${age}:${baseBp}`);
 };
 document.getElementById('btnClamp').onclick = () => send('clamp');
-document.getElementById('btnRelease').onclick = () => {
-  if (confirm('Confirm patient is stable and release pinch valve?')) send('release');
-};
 document.getElementById('btnMute').onclick  = () => send('mute');
-document.getElementById('btnTare').onclick  = () => send('tare');
+document.getElementById('btnTare').onclick = () => {
+  if (confirm('Zero the scale? Only do this with NOTHING hanging on the hook.')) sendProtected('tare');
+};
 document.getElementById('btnReset').onclick = () => {
-  if (confirm('Reset the drop counter and infused total?')) send('reset');
+  if (confirm('Reset the drop counter and infused total?')) sendProtected('reset');
 };
 
 window.addEventListener('resize', sizeCanvas);
