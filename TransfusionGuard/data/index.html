@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06090C">
+<title>TransfusionGuard</title>
+<style>
+  :root{
+    --bg:#06090C; --panel:#0E141A; --rule:#1B252E;
+    --text:#DDE7EE; --dim:#7C8B99;
+    --rate:#7CE7C4; --vol:#6FB9F0; --bp:#F08C6F; --rr:#C59BF5;
+    --warn:#F5C451; --crit:#FF5A52; --ok:#4FD18B;
+    box-sizing:border-box;
+    padding-top:env(safe-area-inset-top,0px);
+    padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  *,*::before,*::after{box-sizing:inherit}
+  html,body{margin:0;background:var(--bg)}
+  body{
+    color:var(--text);
+    font:400 16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-variant-numeric:tabular-nums;
+    -webkit-font-smoothing:antialiased;
+    padding:0 clamp(12px,4vw,28px) 40px;
+    max-width:780px;margin:0 auto;
+  }
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+
+  header{
+    display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;
+    padding:18px 0 14px;border-bottom:1px solid var(--rule);
+  }
+  h1{font-size:15px;font-weight:600;margin:0;letter-spacing:.01em}
+  h1 span{color:var(--dim);font-weight:400}
+  .pill{
+    font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;
+    border:1px solid var(--ok);color:var(--ok);letter-spacing:.04em;
+  }
+  .pill.clamped{border-color:var(--crit);color:var(--crit);background:rgba(255,90,82,.14)}
+  .meta{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:13px;color:var(--dim)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block;margin-right:6px;vertical-align:middle}
+  .dot.live{background:var(--ok)}
+
+  #banner{
+    display:none;margin:16px 0 0;padding:14px 16px;border-radius:4px;
+    border-left:4px solid var(--warn);background:rgba(245,196,81,.09);
+    color:var(--warn);font-size:clamp(17px,4.5vw,21px);font-weight:600;
+  }
+  #banner.high{
+    border-left-color:var(--crit);background:rgba(255,90,82,.12);color:var(--crit);
+    animation:pulse 1s steps(1,end) infinite;
+  }
+  #banner.show{display:block}
+  #banner small{display:block;font-size:13px;font-weight:400;opacity:.85;margin-top:3px}
+  @keyframes pulse{50%{background:rgba(255,90,82,.24)}}
+
+  /* ---- clinical profile bar ---- */
+  .profile{
+    display:flex;gap:10px;flex-wrap:wrap;align-items:end;
+    margin-top:16px;padding:12px 14px;background:var(--panel);
+    border:1px solid var(--rule);border-radius:4px;
+  }
+  .field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
+  .field select,.field input{
+    font:inherit;font-size:14px;color:var(--text);background:var(--bg);
+    border:1px solid var(--rule);border-radius:4px;padding:7px 10px;width:118px;
+  }
+  .profile button{flex:0 0 auto;min-width:96px;padding:8px 14px}
+
+  /* ---- vitals strip ---- */
+  .vitals{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:1px;background:var(--rule);border-bottom:1px solid var(--rule);
+    margin-top:14px;border-top:1px solid var(--rule);
+  }
+  .vcell{background:var(--panel);padding:14px 16px}
+  .label{font-size:13px;color:var(--dim);margin:0 0 2px}
+  .vnum{font-size:34px;font-weight:300;line-height:1.1;letter-spacing:-.02em}
+  .vnum small{font-size:13px;color:var(--dim);margin-left:4px;font-weight:400}
+  .vsub{font-size:12px;color:var(--dim);margin-top:4px}
+  .bp{color:var(--bp)} .rr{color:var(--rr)} .temp{color:var(--ok)}
+  .alert{color:var(--warn)!important} .critical{color:var(--crit)!important}
+
+  /* ---- hero: drip rate + trace ---- */
+  .hero{padding:22px 0 8px}
+  .big{
+    font-size:clamp(60px,18vw,96px);line-height:.92;font-weight:300;
+    color:var(--rate);letter-spacing:-.03em;
+  }
+  .unit{font-size:clamp(15px,3.6vw,18px);font-weight:400;color:var(--dim);margin-left:10px}
+  .sub{font-size:15px;color:var(--dim);margin-top:6px}
+  .sub b{color:var(--text);font-weight:500}
+  canvas{display:block;width:100%;height:124px;margin-top:14px}
+  .axis{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:4px}
+
+  /* ---- secondary readouts ---- */
+  .grid{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+    gap:1px;background:var(--rule);border-top:1px solid var(--rule);
+    border-bottom:1px solid var(--rule);margin-top:22px;
+  }
+  .cell{background:var(--bg);padding:16px}
+  .val{font-size:30px;font-weight:300;line-height:1.1;letter-spacing:-.02em}
+  .val.vol{color:var(--vol)}
+  .val small{font-size:14px;color:var(--dim);margin-left:5px;font-weight:400}
+
+  .bagwrap{display:flex;gap:14px;align-items:stretch;min-height:54px}
+  .bag{width:9px;border:1px solid var(--rule);border-radius:2px;position:relative;overflow:hidden;flex:none}
+  .bag i{position:absolute;left:0;right:0;bottom:0;background:var(--vol);transition:height .6s ease,background .3s}
+  .bag u{position:absolute;left:0;right:0;border-top:1px dashed var(--dim);opacity:.5}
+  .bag.low i{background:var(--warn)}
+
+  /* ---- controls ---- */
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+  button{
+    font:inherit;font-size:14px;color:var(--text);background:var(--panel);
+    border:1px solid var(--rule);border-radius:4px;padding:11px 16px;
+    cursor:pointer;flex:1 1 auto;min-width:125px;
+  }
+  button:hover{border-color:var(--dim)}
+  button:active{background:#141d25}
+  button.primary{border-color:var(--warn);color:var(--warn)}
+  button.danger{border-color:var(--crit);color:var(--crit);background:rgba(255,90,82,.08);font-weight:600}
+  button.safe{border-color:var(--ok);color:var(--ok)}
+  footer{margin-top:22px;font-size:12px;color:var(--dim);line-height:1.6}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>TransfusionGuard <span>bed 1</span></h1>
+  <span class="pill" id="valvePill">VALVE OPEN</span>
+  <div class="meta">
+    <span id="profileLabel">Adult</span>
+    <span id="conn"><span class="dot" id="dot"></span><span id="connText">Connecting</span></span>
+    <span id="uptime" class="num"></span>
+  </div>
+</header>
+
+<div id="banner" role="status" aria-live="assertive"></div>
+
+<section class="profile" aria-label="Patient profile">
+  <label class="field">Mode
+    <select id="inMode">
+      <option value="0">Adult</option>
+      <option value="1">Pediatric</option>
+    </select>
+  </label>
+  <label class="field">Age (years)
+    <input id="inAge" type="number" step="0.1" min="0.1" max="120" value="25">
+  </label>
+  <label class="field">Baseline BP
+    <input id="inBaseBp" type="number" step="1" min="50" max="220" value="120">
+  </label>
+  <button id="btnApplyProfile">Apply profile</button>
+</section>
+
+<section class="vitals">
+  <div class="vcell">
+    <p class="label">Blood pressure (EMA)</p>
+    <div class="vnum bp num" id="bp">--<small>mmHg</small></div>
+    <div class="vsub">Drop: <span id="bpDrop" class="num">0.0</span>% &middot; Cut &lt;<span id="bpCut" class="num">90</span></div>
+  </div>
+  <div class="vcell">
+    <p class="label">Respiratory rate</p>
+    <div class="vnum rr num" id="rr">--<small>bpm</small></div>
+    <div class="vsub" id="rrRule">Cutoff: &gt;20 bpm</div>
+  </div>
+  <div class="vcell">
+    <p class="label">Temperature</p>
+    <div class="vnum temp num" id="temp">--<small>&deg;C</small></div>
+    <div class="vsub">Cutoff: &ge;38.0 &deg;C</div>
+  </div>
+</section>
+
+<section class="hero">
+  <p class="label">Drip rate</p>
+  <div class="big num" id="rate">--<span class="unit">drops/min</span></div>
+  <p class="sub">Flow <b id="flow" class="num">--</b> mL/hr &nbsp;&middot;&nbsp; target <b id="target" class="num">--</b> drops/min</p>
+  <canvas id="trace" aria-label="Drip rate over the last five minutes"></canvas>
+  <div class="axis"><span>5 min ago</span><span>now</span></div>
+</section>
+
+<div class="grid">
+  <div class="cell">
+    <p class="label">Fluid remaining</p>
+    <div class="bagwrap">
+      <div class="bag" id="bag"><u id="bagMark"></u><i id="bagFill" style="height:0%"></i></div>
+      <div class="val vol num" id="vol">--<small>mL</small></div>
+    </div>
+  </div>
+  <div class="cell">
+    <p class="label">Infused so far</p>
+    <div class="val num" id="infused">--<small>mL</small></div>
+  </div>
+  <div class="cell">
+    <p class="label">Drops counted</p>
+    <div class="val num" id="drops">--</div>
+  </div>
+</div>
+
+<div class="actions">
+  <button class="danger" id="btnClamp">Emergency clamp</button>
+  <button class="safe" id="btnRelease">Release valve</button>
+  <button class="primary" id="btnMute">Silence buzzer</button>
+  <button id="btnTare">Zero scale</button>
+  <button id="btnReset">Reset drops</button>
+</div>
+
+<footer>
+  Student prototype for coursework — not a medical device.
+  Closed-loop pinch cutoff, buzzer, and LCD run directly on the ESP32 and keep working if Wi-Fi drops.
+</footer>
+
+<script>
+"use strict";
+const RATE_MIN = 10, RATE_MAX = 60, LOW_VOLUME_ML = 50, BAG_ML = 500;
+const HISTORY = 300;
+const history = [];
+let socket = null, fallbackTimer = null, reconnectDelay = 1000, profileSynced = false;
+
+function connect(){
+  socket = new WebSocket(`ws://${location.host}/ws`);
+  socket.onopen = () => {
+    setConnected(true);
+    reconnectDelay = 1000;
+    clearInterval(fallbackTimer); fallbackTimer = null;
+  };
+  socket.onmessage = ev => { try { render(JSON.parse(ev.data)); } catch(e){} };
+  socket.onclose = () => {
+    setConnected(false);
+    startFallbackPolling();
+    setTimeout(connect, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 1.6, 8000);
+  };
+  socket.onerror = () => socket.close();
+}
+
+function startFallbackPolling(){
+  if (fallbackTimer) return;
+  fallbackTimer = setInterval(() => {
+    fetch('/status').then(r => r.json()).then(render).catch(()=>{});
+  }, 2000);
+}
+
+function send(cmd){
+  if (socket && socket.readyState === WebSocket.OPEN) socket.send(cmd);
+}
+
+function setConnected(up){
+  document.getElementById('dot').classList.toggle('live', up);
+  document.getElementById('connText').textContent = up ? 'Live' : 'Reconnecting';
+}
+
+function render(d){
+  const critical = d.prio >= 3;
+  const elevated = d.prio >= 2;
+
+  // --- Valve & Profile ---
+  const pill = document.getElementById('valvePill');
+  pill.textContent = d.valveClosed ? 'VALVE CLAMPED' : 'VALVE OPEN';
+  pill.classList.toggle('clamped', !!d.valveClosed);
+
+  document.getElementById('profileLabel').textContent =
+    d.peds ? `Pediatric (${d.age}y)` : `Adult (${d.age}y)`;
+
+  if (!profileSynced && d.age !== undefined) {
+    document.getElementById('inMode').value   = d.peds ? '1' : '0';
+    document.getElementById('inAge').value    = d.age;
+    document.getElementById('inBaseBp').value = d.baseBp;
+    profileSynced = true;
+  }
+
+  // --- Vitals ---
+  if (d.bp !== undefined) {
+    const bpCut = d.bpCut ?? 90;
+    const rrCut = d.rrCut ?? 20;
+
+    const bpEl = document.getElementById('bp');
+    bpEl.firstChild.nodeValue = d.bp.toFixed(0);
+    bpEl.classList.toggle('critical', d.bpDrop >= 30 || d.bp < bpCut);
+    document.getElementById('bpDrop').textContent = d.bpDrop.toFixed(1);
+    document.getElementById('bpCut').textContent  = bpCut.toFixed(0);
+
+    const rrEl = document.getElementById('rr');
+    rrEl.firstChild.nodeValue = d.rr.toFixed(0);
+    rrEl.classList.toggle('critical', d.peds ? d.rr >= rrCut : d.rr > rrCut);
+    document.getElementById('rrRule').textContent =
+      `Cutoff: ${d.peds ? '\u2265' : '>'}${rrCut.toFixed(0)} bpm`;
+
+    const tempEl = document.getElementById('temp');
+    tempEl.firstChild.nodeValue = d.temp.toFixed(1);
+    tempEl.classList.toggle('critical', d.temp >= 38.0);
+  }
+
+  // --- Drip Rate ---
+  const rateEl = document.getElementById('rate');
+  rateEl.firstChild.nodeValue = d.rate.toFixed(0);
+  rateEl.classList.toggle('critical', critical);
+  rateEl.classList.toggle('alert', elevated && !critical);
+
+  document.getElementById('flow').textContent   = d.flow.toFixed(0);
+  document.getElementById('target').textContent = `${RATE_MIN}\u2013${RATE_MAX}`;
+  document.getElementById('infused').firstChild.nodeValue = d.infused.toFixed(0);
+  document.getElementById('drops').textContent  = d.drops;
+
+  // --- Fluid ---
+  const volEl = document.getElementById('vol');
+  volEl.firstChild.nodeValue = d.scaleOk ? d.vol.toFixed(0) : '--';
+  const low = d.scaleOk && d.vol < LOW_VOLUME_ML;
+  volEl.classList.toggle('alert', low);
+  document.getElementById('bag').classList.toggle('low', low);
+  document.getElementById('bagFill').style.height = Math.max(0, Math.min(100, d.pct)) + '%';
+  document.getElementById('bagMark').style.bottom = (LOW_VOLUME_ML / BAG_ML * 100) + '%';
+
+  // --- Uptime ---
+  const m = Math.floor(d.up / 60), h = Math.floor(m / 60);
+  document.getElementById('uptime').textContent =
+    h ? `${h}h ${m % 60}m` : `${m}m ${d.up % 60}s`;
+
+  // --- Banner ---
+  const banner = document.getElementById('banner');
+  if (d.prio > 0){
+    banner.classList.add('show');
+    banner.classList.toggle('high', critical);
+    const subText = d.valveClosed
+      ? 'Pinch valve CLAMPED. Inspect patient before releasing.'
+      : (d.muted ? 'Buzzer silenced. Condition is still active.' : 'Check the line and the patient.');
+    banner.textContent = d.alarm;
+    const sm = document.createElement('small');
+    sm.textContent = subText;
+    banner.appendChild(sm);
+  } else {
+    banner.classList.remove('show','high');
+  }
+
+  document.getElementById('btnMute').textContent =
+    d.muted ? 'Buzzer silenced' : 'Silence buzzer';
+
+  history.push(d.rate);
+  while (history.length > HISTORY) history.shift();
+  drawTrace(critical ? '--crit' : elevated ? '--warn' : '--rate');
+}
+
+const canvas = document.getElementById('trace');
+const ctx = canvas.getContext('2d');
+let lastColourVar = '--rate';
+
+function css(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function sizeCanvas(){
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width  = canvas.clientWidth  * dpr;
+  canvas.height = canvas.clientHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawTrace(lastColourVar);
+}
+
+function drawTrace(colourVar){
+  lastColourVar = colourVar;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+
+  const peak = Math.max(RATE_MAX * 1.25, ...history, 1);
+  const y = v => h - (v / peak) * h;
+
+  ctx.fillStyle = 'rgba(124,231,196,.055)';
+  ctx.fillRect(0, y(RATE_MAX), w, y(RATE_MIN) - y(RATE_MAX));
+  ctx.strokeStyle = css('--rule'); ctx.lineWidth = 1;
+  [RATE_MIN, RATE_MAX].forEach(v => {
+    ctx.beginPath();
+    ctx.moveTo(0, Math.round(y(v)) + .5);
+    ctx.lineTo(w, Math.round(y(v)) + .5);
+    ctx.stroke();
+  });
+
+  if (history.length < 2) return;
+  const step = w / (HISTORY - 1);
+  const x = i => w - (history.length - 1 - i) * step;
+  const colour = css(colourVar);
+
+  ctx.beginPath();
+  ctx.moveTo(x(0), h);
+  history.forEach((v, i) => ctx.lineTo(x(i), y(v)));
+  ctx.lineTo(x(history.length - 1), h);
+  ctx.closePath();
+  ctx.fillStyle = colour + '1f';
+  ctx.fill();
+
+  ctx.beginPath();
+  history.forEach((v, i) => i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)));
+  ctx.strokeStyle = colour; ctx.lineWidth = 2;
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.stroke();
+
+  const lastX = x(history.length - 1), lastY = y(history[history.length - 1]);
+  ctx.beginPath(); ctx.arc(lastX, lastY, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = colour; ctx.fill();
+}
+
+document.getElementById('btnApplyProfile').onclick = () => {
+  const mode   = document.getElementById('inMode').value;
+  const age    = parseFloat(document.getElementById('inAge').value) || 25;
+  const baseBp = parseFloat(document.getElementById('inBaseBp').value) || 120;
+  send(`profile:${mode}:${age}:${baseBp}`);
+};
+document.getElementById('btnClamp').onclick = () => send('clamp');
+document.getElementById('btnRelease').onclick = () => {
+  if (confirm('Confirm patient is stable and release pinch valve?')) send('release');
+};
+document.getElementById('btnMute').onclick  = () => send('mute');
+document.getElementById('btnTare').onclick  = () => send('tare');
+document.getElementById('btnReset').onclick = () => {
+  if (confirm('Reset the drop counter and infused total?')) send('reset');
+};
+
+window.addEventListener('resize', sizeCanvas);
+sizeCanvas();
+connect();
+</script>
+</body>
+</html>
