@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06090C">
+<title>TransfusionGuard — Interactive Clinical Safety Monitor</title>
+<style>
+  :root{
+    --bg:#06090C; --panel:#0E141A; --panel-2:#121A22; --rule:#1B252E;
+    --text:#DDE7EE; --dim:#7C8B99;
+    --rate:#7CE7C4; --vol:#6FB9F0; --bp:#F08C6F; --rr:#C59BF5;
+    --warn:#F5C451; --crit:#FF5A52; --ok:#4FD18B; --lcd-bg:#0B3B8C; --lcd-txt:#DCEBFF;
+    box-sizing:border-box;
+    padding-top:env(safe-area-inset-top,0px);
+    padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  *,*::before,*::after{box-sizing:inherit}
+  html,body{margin:0;background:var(--bg);color:var(--text)}
+  body{
+    font:400 15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-variant-numeric:tabular-nums;
+    -webkit-font-smoothing:antialiased;
+    padding:0 clamp(12px,3.5vw,28px) 48px;
+    max-width:1040px;margin:0 auto;
+  }
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+
+  /* ---- Header ---- */
+  header{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    padding:16px 0 14px;border-bottom:1px solid var(--rule);
+  }
+  h1{font-size:16px;font-weight:600;margin:0;letter-spacing:.01em}
+  h1 span{color:var(--dim);font-weight:400}
+  .pill{
+    font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;
+    border:1px solid var(--ok);color:var(--ok);letter-spacing:.05em;text-transform:uppercase;
+  }
+  .pill.clamped{border-color:var(--crit);color:var(--crit);background:rgba(255,90,82,.15)}
+  .pill.demo{border-color:var(--vol);color:var(--vol);background:rgba(111,185,240,.1)}
+  .meta{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:13px;color:var(--dim);flex-wrap:wrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block;margin-right:6px;vertical-align:middle}
+  .dot.live{background:var(--ok)}
+  .dot.sim{background:var(--vol)}
+
+  /* ---- Alarm & Persistence Banners ---- */
+  #banner{
+    display:none;margin:14px 0 0;padding:14px 16px;border-radius:6px;
+    border-left:4px solid var(--warn);background:rgba(245,196,81,.09);
+    color:var(--warn);font-size:clamp(16px,4vw,20px);font-weight:600;
+  }
+  #banner.high{
+    border-left-color:var(--crit);background:rgba(255,90,82,.12);color:var(--crit);
+    animation:pulse 1s steps(1,end) infinite;
+  }
+  #banner.show{display:block}
+  #banner small{display:block;font-size:13px;font-weight:400;opacity:.88;margin-top:3px}
+  @keyframes pulse{50%{background:rgba(255,90,82,.24)}}
+  @media (prefers-reduced-motion:reduce){#banner.high{animation:none}}
+
+  #persistBar{
+    display:none;margin-top:12px;padding:10px 14px;border-radius:6px;
+    background:rgba(245,196,81,.08);border:1px solid rgba(245,196,81,.35);
+    font-size:13px;color:var(--warn);
+  }
+  #persistBar.show{display:block}
+  .phead{display:flex;justify-content:space-between;gap:10px;margin-bottom:6px;font-weight:600}
+  .ptrack{height:6px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+  .pfill{height:100%;width:0%;background:var(--warn);transition:width .12s linear}
+
+  /* ---- Layout Grid ---- */
+  .layout{
+    display:grid;grid-template-columns:1.35fr 1fr;gap:16px;margin-top:16px;align-items:start;
+  }
+  @media (max-width:860px){.layout{grid-template-columns:1fr}}
+
+  .card{
+    background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:16px;
+  }
+  .card + .card{margin-top:16px}
+  .ctitle{
+    font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;
+    color:var(--dim);margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;
+  }
+
+  /* ---- Clinical Profile Bar ---- */
+  .profile{
+    display:grid;grid-template-columns:repeat(3,minmax(90px,1fr)) auto;gap:10px;align-items:end;
+  }
+  @media (max-width:560px){.profile{grid-template-columns:1fr 1fr}}
+  .field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
+  .field select,.field input{
+    font:inherit;font-size:14px;color:var(--text);background:var(--bg);
+    border:1px solid var(--rule);border-radius:5px;padding:8px 10px;width:100%;
+  }
+  .field select:focus,.field input:focus{outline:2px solid var(--vol);outline-offset:1px}
+
+  /* ---- Vitals Strip ---- */
+  .vitals{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:6px;overflow:hidden;
+  }
+  @media (max-width:520px){.vitals{grid-template-columns:1fr}}
+  .vcell{background:var(--panel-2);padding:14px}
+  .label{font-size:12px;color:var(--dim);margin:0 0 2px}
+  .vnum{font-size:clamp(28px,5vw,36px);font-weight:300;line-height:1.1;letter-spacing:-.02em}
+  .vnum small{font-size:13px;color:var(--dim);margin-left:4px;font-weight:400}
+  .vsub{font-size:12px;color:var(--dim);margin-top:5px}
+  .bp{color:var(--bp)} .rr{color:var(--rr)} .temp{color:var(--ok)}
+  .alert{color:var(--warn)!important} .critical{color:var(--crit)!important}
+
+  /* ---- Drip Hero & Canvas ---- */
+  .hero{padding-top:4px}
+  .hero-row{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px}
+  .big{
+    font-size:clamp(54px,13vw,84px);line-height:.95;font-weight:300;
+    color:var(--rate);letter-spacing:-.03em;
+  }
+  .unit{font-size:clamp(14px,3vw,17px);font-weight:400;color:var(--dim);margin-left:8px}
+  .sub{font-size:14px;color:var(--dim);margin:6px 0 0}
+  .sub b{color:var(--text);font-weight:500}
+  canvas{display:block;width:100%;height:126px;margin-top:12px}
+  .axis{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:4px}
+
+  /* ---- Bag & Counters ---- */
+  .grid3{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:6px;
+    overflow:hidden;margin-top:14px;
+  }
+  @media (max-width:480px){.grid3{grid-template-columns:1fr}}
+  .cell{background:var(--bg);padding:14px}
+  .val{font-size:26px;font-weight:300;line-height:1.15;letter-spacing:-.02em}
+  .val.vol{color:var(--vol)}
+  .val small{font-size:13px;color:var(--dim);margin-left:4px;font-weight:400}
+  .bagwrap{display:flex;gap:12px;align-items:stretch;min-height:46px}
+  .bag{width:9px;border:1px solid var(--rule);border-radius:2px;position:relative;overflow:hidden;flex:none}
+  .bag i{position:absolute;left:0;right:0;bottom:0;background:var(--vol);transition:height .4s ease,background .3s}
+  .bag u{position:absolute;left:0;right:0;border-top:1px dashed var(--dim);opacity:.5}
+  .bag.low i{background:var(--warn)}
+
+  /* ---- Hardware Visualizers (Pinch Valve + 16x2 LCD) ---- */
+  .hw-wrap{display:grid;grid-template-columns:1fr;gap:12px}
+  .valve-stage{
+    background:var(--bg);border:1px solid var(--rule);border-radius:6px;
+    padding:12px;display:flex;flex-direction:column;align-items:center;
+  }
+  .valve-svg{width:100%;max-width:340px;height:auto;display:block}
+  #camGroup{transition:transform .32s cubic-bezier(.2,.9,.3,1);transform-origin:170px 58px}
+  #camGroup.clamped{transform:rotate(52deg)}
+  #tubePinch{transition:d .32s ease}
+  .drop-dot{animation:flow 1.1s linear infinite}
+  .drop-dot.stopped{animation:none;opacity:.18}
+  @keyframes flow{
+    0%{transform:translateX(0);opacity:0}
+    15%{opacity:1}
+    85%{opacity:1}
+    100%{transform:translateX(260px);opacity:0}
+  }
+  .valve-meta{
+    width:100%;display:flex;justify-content:space-between;font-size:12px;
+    color:var(--dim);margin-top:8px;padding-top:8px;border-top:1px solid var(--rule);
+  }
+  .valve-meta b{color:var(--text)}
+
+  /* 16x2 LCD Mirror */
+  .lcd{
+    background:linear-gradient(180deg,#0E47A1,#08306E);
+    border:3px solid #1E2936;border-radius:6px;padding:10px 14px;
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    font-size:clamp(14px,3.2vw,16px);line-height:1.45;letter-spacing:.1em;
+    color:var(--lcd-txt);text-shadow:0 0 8px rgba(180,220,255,.45);
+    box-shadow:inset 0 2px 10px rgba(0,0,0,.45);
+    white-space:pre;overflow:hidden;
+  }
+
+  /* ---- Simulator Controls ---- */
+  .presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
+  .sliders{display:flex;flex-direction:column;gap:12px}
+  .srow{display:flex;flex-direction:column;gap:4px}
+  .shead{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
+  .shead b{color:var(--text)}
+  input[type=range]{
+    width:100%;accent-color:var(--vol);cursor:pointer;height:6px;
+  }
+  .toggle-row{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin-top:12px;padding-top:12px;border-top:1px solid var(--rule);font-size:13px;color:var(--dim);
+  }
+  .toggle-row label{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text)}
+
+  /* ---- Buttons ---- */
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  button{
+    font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--panel-2);
+    border:1px solid var(--rule);border-radius:5px;padding:9px 12px;
+    cursor:pointer;flex:1 1 auto;min-width:110px;transition:border-color .15s,background .15s;
+  }
+  button:hover{border-color:var(--dim);background:#17212B}
+  button:focus-visible{outline:2px solid var(--rate);outline-offset:2px}
+  button:active{transform:translateY(1px)}
+  button.primary{border-color:var(--warn);color:var(--warn)}
+  button.danger{border-color:var(--crit);color:var(--crit);background:rgba(255,90,82,.1);font-weight:600}
+  button.safe{border-color:var(--ok);color:var(--ok);background:rgba(79,209,139,.08);font-weight:600}
+  button.accent{border-color:var(--vol);color:var(--vol)}
+  button.small{padding:7px 10px;font-size:12px;min-width:0}
+
+  /* ---- Event Log ---- */
+  .log{
+    max-height:165px;overflow-y:auto;background:var(--bg);border:1px solid var(--rule);
+    border-radius:6px;padding:8px 10px;font-family:ui-monospace,Consolas,monospace;
+    font-size:12px;line-height:1.55;
+  }
+  .log-entry{border-bottom:1px solid rgba(255,255,255,.04);padding:3px 0}
+  .log-entry:last-child{border-bottom:none}
+  .log-t{color:var(--dim);margin-right:8px}
+  .log-crit{color:var(--crit)} .log-warn{color:var(--warn)} .log-ok{color:var(--ok)}
+
+  footer{
+    margin-top:22px;padding-top:14px;border-top:1px solid var(--rule);
+    font-size:12px;color:var(--dim);line-height:1.6;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>TransfusionGuard <span>bed 1</span></h1>
+  <span class="pill" id="valvePill">VALVE OPEN</span>
+  <span class="pill demo" id="modePill">DEMO SIM</span>
+  <div class="meta">
+    <span id="profileLabel">Adult (25y)</span>
+    <span id="conn"><span class="dot sim" id="dot"></span><span id="connText">Interactive Demo</span></span>
+    <span id="uptime" class="num">0m 0s</span>
+  </div>
+</header>
+
+<div id="banner" role="status" aria-live="assertive"></div>
+
+<div id="persistBar" role="status" aria-live="polite">
+  <div class="phead">
+    <span id="persistText">Confirming breach...</span>
+    <span id="persistTime" class="num">0.0s / 3.0s</span>
+  </div>
+  <div class="ptrack"><div class="pfill" id="persistFill"></div></div>
+</div>
+
+<div class="layout">
+  <!-- LEFT COLUMN: Bedside Clinical Monitor -->
+  <div>
+    <div class="card">
+      <div class="ctitle">
+        <span>Patient Clinical Profile (SpO&#8322; Excluded From Auto-Cutoff)</span>
+      </div>
+      <div class="profile">
+        <label class="field">Mode
+          <select id="inMode">
+            <option value="0">Adult</option>
+            <option value="1">Pediatric</option>
+          </select>
+        </label>
+        <label class="field">Age (years)
+          <input id="inAge" type="number" step="0.1" min="0.1" max="120" value="25">
+        </label>
+        <label class="field">Baseline BP
+          <input id="inBaseBp" type="number" step="1" min="50" max="220" value="120">
+        </label>
+        <button class="accent" id="btnApplyProfile">Apply</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ctitle">
+        <span>Live Vitals (EMA &alpha; = 0.20 &middot; 4 Hz Sampling)</span>
+        <span style="font-weight:400;text-transform:none;letter-spacing:0">3.0s hold prevents false alarms</span>
+      </div>
+      <section class="vitals">
+        <div class="vcell">
+          <p class="label">Blood pressure (EMA)</p>
+          <div class="vnum bp num" id="bp">120<small>mmHg</small></div>
+          <div class="vsub">Drop: <span id="bpDrop" class="num">0.0</span>% &middot; Cut &lt;<span id="bpCut" class="num">90</span></div>
+        </div>
+        <div class="vcell">
+          <p class="label">Respiratory rate (EMA)</p>
+          <div class="vnum rr num" id="rr">14<small>bpm</small></div>
+          <div class="vsub" id="rrRule">Cutoff: &gt;20 bpm</div>
+        </div>
+        <div class="vcell">
+          <p class="label">Temperature (EMA)</p>
+          <div class="vnum temp num" id="temp">36.6<small>&deg;C</small></div>
+          <div class="vsub">Cutoff: &ge;38.0 &deg;C</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="card">
+      <div class="ctitle">
+        <span>Optical Drip Telemetry (LDR 500 Hz Dual-EMA)</span>
+        <span style="font-weight:400;text-transform:none;letter-spacing:0">Target 10&ndash;60 drops/min</span>
+      </div>
+      <section class="hero">
+        <div class="hero-row">
+          <div class="big num" id="rate">32<span class="unit">drops/min</span></div>
+        </div>
+        <p class="sub">Flow <b id="flow" class="num">96</b> mL/hr &nbsp;&middot;&nbsp; target <b id="target" class="num">10&ndash;60</b> drops/min</p>
+        <canvas id="trace" aria-label="Drip rate trace"></canvas>
+        <div class="axis"><span>History</span><span>Live</span></div>
+      </section>
+
+      <div class="grid3">
+        <div class="cell">
+          <p class="label">Fluid remaining</p>
+          <div class="bagwrap">
+            <div class="bag" id="bag"><u id="bagMark"></u><i id="bagFill" style="height:82%"></i></div>
+            <div class="val vol num" id="vol">410<small>mL</small></div>
+          </div>
+        </div>
+        <div class="cell">
+          <p class="label">Infused so far</p>
+          <div class="val num" id="infused">90<small>mL</small></div>
+        </div>
+        <div class="cell">
+          <p class="label">Drops counted</p>
+          <div class="val num" id="drops">1800</div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="danger" id="btnClamp">Emergency clamp</button>
+        <button class="safe" id="btnRelease">Release valve</button>
+        <button class="primary" id="btnMute">Silence buzzer</button>
+        <button id="btnAudio">Sound: Off</button>
+        <button id="btnTare">Refill / Tare</button>
+        <button id="btnReset">Reset drops</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN: Hardware State + Interactive Demo Controls -->
+  <div>
+    <div class="card">
+      <div class="ctitle">
+        <span>Actuation &amp; Local 16&times;2 LCD Mirror</span>
+        <span id="servoAngleLabel" class="num">Servo: 0&deg;</span>
+      </div>
+      <div class="hw-wrap">
+        <div class="valve-stage">
+          <svg class="valve-svg" viewBox="0 0 340 132" aria-label="Automated mechanical pinch valve animation">
+            <!-- Housing -->
+            <rect x="112" y="10" width="116" height="72" rx="10" fill="#18222C" stroke="#2D3C4A" stroke-width="2"/>
+            <text x="170" y="29" text-anchor="middle" fill="#7C8B99" font-size="10" font-family="sans-serif" letter-spacing="1">MG996R PINCH VALVE</text>
+            <!-- Backing wall -->
+            <rect x="122" y="108" width="96" height="14" rx="4" fill="#23303E" stroke="#36485A" stroke-width="1.5"/>
+            <!-- PVC IV Tubing (outer + inner lumen) -->
+            <path d="M 10 92 L 330 92 L 330 107 L 10 107 Z" fill="rgba(111,185,240,0.16)" stroke="#6FB9F0" stroke-width="1.5"/>
+            <line x1="12" y1="99.5" x2="328" y2="99.5" stroke="rgba(124,231,196,0.22)" stroke-width="6" stroke-linecap="round"/>
+            <!-- Animated fluid droplets -->
+            <g id="flowDots">
+              <circle class="drop-dot" cx="30" cy="99.5" r="3" fill="#7CE7C4" style="animation-delay:0s"/>
+              <circle class="drop-dot" cx="30" cy="99.5" r="3" fill="#7CE7C4" style="animation-delay:.36s"/>
+              <circle class="drop-dot" cx="30" cy="99.5" r="3" fill="#7CE7C4" style="animation-delay:.72s"/>
+            </g>
+            <!-- Pinch indicator overlay -->
+            <rect id="pinchZone" x="158" y="92" width="24" height="15" rx="2" fill="rgba(255,90,82,0)" />
+            <!-- Rotating Servo Cam Lever -->
+            <g id="camGroup">
+              <circle cx="170" cy="58" r="13" fill="#C9A24B" stroke="#785E24" stroke-width="2"/>
+              <rect x="163" y="54" width="52" height="14" rx="7" fill="#9FB0C0" stroke="#4D5E6E" stroke-width="1.5"/>
+              <circle cx="170" cy="58" r="5" fill="#18222C"/>
+              <circle cx="206" cy="61" r="4" fill="#23303E"/>
+            </g>
+          </svg>
+          <div class="valve-meta">
+            <span>Gap: <b id="gapLabel">4.1 mm (Open)</b></span>
+            <span>Status: <b id="latchLabel">Normal Flow</b></span>
+          </div>
+        </div>
+
+        <div class="lcd" aria-label="16 by 2 I2C LCD display">
+          <div id="lcd0">BP:120 RR:14 OK </div>
+          <div id="lcd1">D:32/m  T:36.6C </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="simCard">
+      <div class="ctitle">
+        <span>Interactive Sensor Simulator</span>
+        <span style="font-weight:400;text-transform:none;letter-spacing:0">Mirrors ESP32 Firmware</span>
+      </div>
+
+      <div class="presets">
+        <button class="small safe" id="preNormal">1. Normal Adult</button>
+        <button class="small danger" id="preHypo">2. Anaphylaxis (BP 76)</button>
+        <button class="small danger" id="preTachy">3. Tachypnea (RR 28)</button>
+        <button class="small danger" id="preFever">4. Fever (38.7 &deg;C)</button>
+        <button class="small primary" id="preFalseDip">Test 1.2s False Dip</button>
+        <button class="small accent" id="prePeds">Pediatric (4 yr)</button>
+      </div>
+
+      <div class="sliders">
+        <div class="srow">
+          <div class="shead"><span>Raw BP Input (Pot GPIO 35)</span><b id="rawBpVal" class="num">120 mmHg</b></div>
+          <input id="slBp" type="range" min="40" max="160" step="1" value="120">
+        </div>
+        <div class="srow">
+          <div class="shead"><span>Raw RR Input (Pot GPIO 33)</span><b id="rawRrVal" class="num">14 bpm</b></div>
+          <input id="slRr" type="range" min="8" max="65" step="1" value="14">
+        </div>
+        <div class="srow">
+          <div class="shead"><span>Raw Temp Input (MAX30205)</span><b id="rawTempVal" class="num">36.6 &deg;C</b></div>
+          <input id="slTemp" type="range" min="35.5" max="40.0" step="0.1" value="36.6">
+        </div>
+        <div class="srow">
+          <div class="shead"><span>Simulated Drip Rate (LDR)</span><b id="rawRateVal" class="num">32 drops/min</b></div>
+          <input id="slRate" type="range" min="0" max="80" step="1" value="32">
+        </div>
+      </div>
+
+      <div class="toggle-row">
+        <label><input type="checkbox" id="chkNoise" checked> Add realistic sensor noise (&plusmn;jitter)</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ctitle">
+        <span>Clinical Event Log</span>
+        <button class="small" id="btnClearLog" style="flex:0 0 auto">Clear</button>
+      </div>
+      <div class="log" id="eventLog"></div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <strong>TransfusionGuard Prototype</strong> &mdash; Academic coursework demo, not a certified medical device.
+  Auto-detects hosting environment: connects to live ESP32 WebSockets (<code>ws://&lt;ip&gt;/ws</code>) on local Wi-Fi, or runs an identical 4 Hz browser simulation of the EMA filter, 3-second persistence window, and latched pinch valve when hosted on Vercel or opened offline.
+</footer>
+
+<script>
+"use strict";
+
+/* ==================================================================
+   Constants (Mirrored 1:1 from TransfusionGuard/config.h)
+================================================================== */
+const RATE_MIN = 10, RATE_MAX = 60, LOW_VOLUME_ML = 50, BAG_ML = 500;
+const EMA_ALPHA = 0.20;
+const REACTION_PERSIST_MS = 3000;
+const BP_DROP_CUTOFF_PCT = 30.0;
+const TEMP_FEVER_CUTOFF_C = 38.0;
+const HISTORY = 120;
+
+const history = [];
+let mode = "sim"; // "live" (ESP32 WS) or "sim" (Vercel / Browser Demo)
+let socket = null, profileSynced = false;
+let audioEnabled = false, audioCtx = null, beepTimer = null;
+
+/* ==================================================================
+   Local Firmware Simulator State (Matches TransfusionGuard.ino)
+================================================================== */
+const sim = {
+  bootMs: Date.now(),
+  peds: false,
+  age: 25,
+  baseBp: 120,
+  bpTarget: 120,
+  rrTarget: 14,
+  tempTarget: 36.6,
+  rateTarget: 32,
+  bpEma: 120,
+  rrEma: 14,
+  tempEma: 36.6,
+  rate: 32,
+  vol: 410,
+  infused: 90,
+  drops: 1800,
+  valveClosed: false,
+  manualStop: false,
+  mutedUntil: 0,
+  breachSince: 0,
+  breachReason: "",
+  lastReason: "Vitals normal",
+  lastPrio: 0,
+  lastAlarm: "Infusion normal",
+  falseDipTimer: null
+};
+
+/* ==================================================================
+   Clinical Cutoff Math (Identical to TransfusionGuard.ino)
+================================================================== */
+function getBpCutoff(isPeds, age) {
+  if (!isPeds || age >= 11) return 90;
+  if (age < 1) return 70;
+  return 70 + (2 * age);
+}
+function getRrCutoff(isPeds, age) {
+  if (!isPeds) return 20;
+  if (age < 0.167) return 60;
+  if (age < 1) return 50;
+  if (age < 5) return 40;
+  return 30;
+}
+function isTachypneic(rr, isPeds, age) {
+  const cut = getRrCutoff(isPeds, age);
+  return isPeds ? rr >= cut : rr > cut;
+}
+
+/* ==================================================================
+   Event Logger
+================================================================== */
+function logEvent(msg, cls = "") {
+  const el = document.getElementById("eventLog");
+  const t = new Date().toTimeString().slice(0, 8);
+  const row = document.createElement("div");
+  row.className = "log-entry " + cls;
+  row.innerHTML = `<span class="log-t">[${t}]</span>${escapeHtml(msg)}`;
+  el.prepend(row);
+  while (el.children.length > 40) el.removeChild(el.lastChild);
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+}
+
+/* ==================================================================
+   Web Audio Optional Buzzer (Matches Priority Cadence)
+================================================================== */
+function playBeep(freq, durMs) {
+  if (!audioEnabled) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "square";
+    osc.frequency.value = freq;
+    gain.gain.value = 0.04;
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + durMs / 1000);
+  } catch (e) {}
+}
+
+function updateBuzzerCadence(prio, muted) {
+  if (beepTimer) { clearInterval(beepTimer); beepTimer = null; }
+  if (!audioEnabled || prio === 0 || muted) return;
+  const interval = prio >= 4 ? 320 : prio === 3 ? 450 : 1400;
+  const freq     = prio >= 3 ? 880 : 620;
+  const dur      = prio >= 3 ? 130 : 180;
+  playBeep(freq, dur);
+  beepTimer = setInterval(() => playBeep(freq, dur), interval);
+}
+
+/* ==================================================================
+   4 Hz Firmware Simulation Loop (250 ms — matches VITALS_INTERVAL_MS)
+================================================================== */
+let lastTickMs = Date.now();
+let lastTraceMs = 0;
+
+function stepSimulator() {
+  if (mode !== "sim") return;
+  const now = Date.now();
+  const dtSec = (now - lastTickMs) / 1000;
+  lastTickMs = now;
+
+  const jitter = document.getElementById("chkNoise").checked;
+  const bpRaw   = sim.bpTarget   + (jitter ? (Math.random() - 0.5) * 4.5 : 0);
+  const rrRaw   = sim.rrTarget   + (jitter ? (Math.random() - 0.5) * 1.4 : 0);
+  const tempRaw = sim.tempTarget + (jitter ? (Math.random() - 0.5) * 0.14 : 0);
+
+  // EMA Filter (alpha = 0.20)
+  sim.bpEma   += EMA_ALPHA * (bpRaw   - sim.bpEma);
+  sim.rrEma   += EMA_ALPHA * (rrRaw   - sim.rrEma);
+  sim.tempEma += EMA_ALPHA * (tempRaw - sim.tempEma);
+
+  const bpDrop = Math.max(0, ((sim.baseBp - sim.bpEma) / sim.baseBp) * 100);
+  const bpCut  = getBpCutoff(sim.peds, sim.age);
+  const rrCut  = getRrCutoff(sim.peds, sim.age);
+
+  // Check thresholds & 3-second persistence
+  const persistBar = document.getElementById("persistBar");
+  if (!sim.valveClosed) {
+    let reason = "";
+    if (sim.bpEma < bpCut) {
+      reason = `Hypotension: BP ${sim.bpEma.toFixed(0)} < ${bpCut.toFixed(0)} mmHg`;
+    } else if (bpDrop >= BP_DROP_CUTOFF_PCT) {
+      reason = `BP dropped ${bpDrop.toFixed(0)}% from baseline`;
+    } else if (isTachypneic(sim.rrEma, sim.peds, sim.age)) {
+      reason = `Tachypnea: RR ${sim.rrEma.toFixed(0)} bpm`;
+    } else if (sim.tempEma >= TEMP_FEVER_CUTOFF_C) {
+      reason = `Febrile spike: ${sim.tempEma.toFixed(1)} C`;
+    }
+
+    if (reason) {
+      if (!sim.breachSince) {
+        sim.breachSince = now;
+        sim.breachReason = reason;
+        logEvent(`Potential breach (${reason}) — holding 3.0s...`, "log-warn");
+      }
+      const held = now - sim.breachSince;
+      persistBar.classList.add("show");
+      document.getElementById("persistText").textContent = `Confirming: ${reason}`;
+      document.getElementById("persistTime").textContent = `${Math.min(3, held / 1000).toFixed(1)}s / 3.0s`;
+      document.getElementById("persistFill").style.width = `${Math.min(100, (held / REACTION_PERSIST_MS) * 100)}%`;
+
+      if (held >= REACTION_PERSIST_MS) {
+        clampSim(reason, false);
+      }
+    } else {
+      if (sim.breachSince) {
+        const held = ((now - sim.breachSince) / 1000).toFixed(1);
+        logEvent(`Transient spike cleared after ${held}s — false alarm prevented.`, "log-ok");
+      }
+      sim.breachSince = 0;
+      persistBar.classList.remove("show");
+    }
+  } else {
+    persistBar.classList.remove("show");
+  }
+
+  // Drip rate & bag volume physics
+  const targetFlow = sim.valveClosed ? 0 : sim.rateTarget;
+  sim.rate += 0.35 * (targetFlow - sim.rate);
+  if (sim.valveClosed && sim.rate < 0.3) sim.rate = 0;
+
+  const dropsNow = (sim.rate / 60) * dtSec;
+  if (sim.vol > 0 && dropsNow > 0) {
+    sim.drops += dropsNow;
+    const ml = dropsNow / 20; // 20 drops/mL
+    sim.infused += ml;
+    sim.vol = Math.max(0, sim.vol - ml);
+  }
+
+  // Evaluate priority (same hierarchy as TransfusionGuard.ino)
+  let prio = 0, alarm = "Infusion normal";
+  if (sim.valveClosed) {
+    prio = 4;
+    alarm = sim.manualStop ? "Manual emergency stop — valve clamped" : sim.lastReason;
+  } else if (sim.rate < 1) {
+    prio = 3; alarm = "No flow detected";
+  } else if (sim.vol < LOW_VOLUME_ML) {
+    prio = 2; alarm = "Bag nearly empty";
+  } else if (sim.rate < RATE_MIN || sim.rate > RATE_MAX) {
+    prio = 2; alarm = "Drip rate out of range";
+  }
+
+  const muted = now < sim.mutedUntil;
+  if (prio !== sim.lastPrio || alarm !== sim.lastAlarm) {
+    if (prio > sim.lastPrio) sim.mutedUntil = 0;
+    sim.lastPrio = prio;
+    sim.lastAlarm = alarm;
+    updateBuzzerCadence(prio, now < sim.mutedUntil);
+  }
+
+  const pushTrace = (now - lastTraceMs) >= 1000;
+  if (pushTrace) lastTraceMs = now;
+
+  render({
+    rate: sim.rate,
+    flow: (sim.rate / 20) * 60,
+    vol: sim.vol,
+    pct: (sim.vol / BAG_ML) * 100,
+    drops: Math.floor(sim.drops),
+    infused: sim.infused,
+    alarm,
+    prio,
+    muted,
+    scaleOk: true,
+    up: Math.floor((now - sim.bootMs) / 1000),
+    bp: sim.bpEma,
+    bpDrop,
+    bpCut,
+    rr: sim.rrEma,
+    rrCut,
+    temp: sim.tempEma,
+    valveClosed: sim.valveClosed,
+    reason: sim.lastReason,
+    peds: sim.peds,
+    age: sim.age,
+    baseBp: sim.baseBp
+  }, pushTrace);
+}
+
+function clampSim(reason, manual) {
+  if (sim.valveClosed) return;
+  sim.valveClosed = true;
+  sim.manualStop = manual;
+  sim.lastReason = reason;
+  sim.breachSince = 0;
+  sim.mutedUntil = 0;
+  document.getElementById("persistBar").classList.remove("show");
+  logEvent(`VALVE CLAMPED (${manual ? "MANUAL" : "AUTO"}): ${reason}`, "log-crit");
+  updateBuzzerCadence(4, false);
+}
+
+function releaseSim() {
+  sim.valveClosed = false;
+  sim.manualStop = false;
+  sim.breachSince = 0;
+  sim.lastReason = "Vitals normal";
+  logEvent("Valve RELEASED by operator — infusion resumed.", "log-ok");
+  updateBuzzerCadence(0, false);
+}
+
+/* ==================================================================
+   Auto-Detect Hosting Mode (ESP32 Live WS vs Vercel/Offline Demo)
+================================================================== */
+function initConnection() {
+  const isHttpLocal = location.protocol === "http:" &&
+                      location.hostname !== "" &&
+                      !location.hostname.endsWith(".vercel.app") &&
+                      !location.hostname.endsWith(".github.io");
+
+  if (!isHttpLocal) {
+    startDemoMode("Hosted interactive demo (Vercel / offline)");
+    return;
+  }
+
+  try {
+    let settled = false;
+    socket = new WebSocket(`ws://${location.host}/ws`);
+    const timeout = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        try { socket.close(); } catch (e) {}
+        startDemoMode("No ESP32 WebSocket detected — running interactive demo");
+      }
+    }, 1800);
+
+    socket.onopen = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      mode = "live";
+      document.getElementById("modePill").textContent = "LIVE ESP32";
+      document.getElementById("modePill").classList.remove("demo");
+      document.getElementById("dot").className = "dot live";
+      document.getElementById("connText").textContent = "ESP32 Connected";
+      document.getElementById("simCard").style.display = "none";
+      logEvent("Connected to live ESP32 WebSocket stream.", "log-ok");
+    };
+    socket.onmessage = ev => { try { render(JSON.parse(ev.data), true); } catch (e) {} };
+    socket.onerror = () => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timeout);
+        startDemoMode("ESP32 offline — switched to interactive demo");
+      }
+    };
+  } catch (e) {
+    startDemoMode("Interactive browser demo active");
+  }
+}
+
+function startDemoMode(note) {
+  mode = "sim";
+  document.getElementById("modePill").textContent = "DEMO SIM";
+  document.getElementById("modePill").classList.add("demo");
+  document.getElementById("dot").className = "dot sim";
+  document.getElementById("connText").textContent = "Interactive Demo";
+  // Seed initial history so chart renders immediately
+  if (history.length === 0) {
+    for (let i = 0; i < 35; i++) history.push(32 + (Math.random() - 0.5) * 2.5);
+  }
+  logEvent(note, "log-ok");
+}
+
+function sendCommand(cmd) {
+  if (mode === "live" && socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(cmd);
+    return;
+  }
+  // Handle locally in Demo Mode
+  if (cmd === "clamp") clampSim("Remote emergency clamp", true);
+  else if (cmd === "release") releaseSim();
+  else if (cmd === "mute") {
+    sim.mutedUntil = Date.now() + 120000;
+    logEvent("Buzzer silenced for 120s (visual alarm stays active).", "log-warn");
+    updateBuzzerCadence(sim.lastPrio, true);
+  } else if (cmd === "tare") {
+    sim.vol = BAG_ML;
+    logEvent("Scale tared / fresh 500 mL saline bag mounted.", "log-ok");
+  } else if (cmd === "reset") {
+    sim.drops = 0; sim.infused = 0;
+    logEvent("Drop counter and infused total reset.", "");
+  } else if (cmd.startsWith("profile:")) {
+    const [, p, a, b] = cmd.split(":");
+    sim.peds = p === "1";
+    sim.age = Math.max(0.05, Math.min(120, parseFloat(a) || 25));
+    sim.baseBp = Math.max(50, Math.min(220, parseFloat(b) || 120));
+    sim.breachSince = 0;
+    logEvent(`Profile updated: ${sim.peds ? "Pediatric" : "Adult"}, ${sim.age}y, Base BP ${sim.baseBp} mmHg.`, "log-ok");
+  }
+}
+
+/* ==================================================================
+   UI Renderer
+================================================================== */
+function pad16(s) {
+  const clean = String(s).slice(0, 16);
+  return clean + " ".repeat(Math.max(0, 16 - clean.length));
+}
+
+function render(d, appendTrace = true) {
+  const critical = d.prio >= 3;
+  const elevated = d.prio >= 2;
+
+  // Valve Pill & SVG Animation
+  const pill = document.getElementById("valvePill");
+  pill.textContent = d.valveClosed ? "VALVE CLAMPED" : "VALVE OPEN";
+  pill.classList.toggle("clamped", !!d.valveClosed);
+
+  document.getElementById("camGroup").classList.toggle("clamped", !!d.valveClosed);
+  document.getElementById("servoAngleLabel").textContent = d.valveClosed ? "Servo: 90\u00B0" : "Servo: 0\u00B0";
+  document.getElementById("gapLabel").textContent = d.valveClosed ? "0.95 mm (Sealed)" : "4.1 mm (Open)";
+  document.getElementById("latchLabel").textContent = d.valveClosed ? "LATCHED CLOSED" : "Normal Flow";
+  document.getElementById("pinchZone").setAttribute("fill", d.valveClosed ? "rgba(255,90,82,0.45)" : "rgba(255,90,82,0)");
+  document.querySelectorAll(".drop-dot").forEach(dot => {
+    dot.classList.toggle("stopped", !!d.valveClosed || d.rate < 1);
+  });
+
+  // 16x2 I2C LCD Mirror (Exact layout from updateLcd())
+  if (d.valveClosed) {
+    document.getElementById("lcd0").textContent = pad16("!! INFUSION STOP");
+    document.getElementById("lcd1").textContent = pad16(d.reason || d.alarm);
+  } else {
+    const st = d.prio === 0 ? "OK " : "ALM";
+    document.getElementById("lcd0").textContent = pad16(
+      `BP:${String(Math.round(d.bp)).padStart(3)} RR:${String(Math.round(d.rr)).padStart(2)} ${st}`
+    );
+    document.getElementById("lcd1").textContent = pad16(
+      `D:${String(Math.round(d.rate)).padStart(2)}/m  T:${d.temp.toFixed(1)}C`
+    );
+  }
+
+  // Profile
+  document.getElementById("profileLabel").textContent =
+    d.peds ? `Pediatric (${d.age}y)` : `Adult (${d.age}y)`;
+  if (!profileSynced && d.age !== undefined) {
+    document.getElementById("inMode").value   = d.peds ? "1" : "0";
+    document.getElementById("inAge").value    = d.age;
+    document.getElementById("inBaseBp").value = d.baseBp;
+    profileSynced = true;
+  }
+
+  // Vitals
+  const bpCut = d.bpCut ?? 90;
+  const rrCut = d.rrCut ?? 20;
+  const bpEl = document.getElementById("bp");
+  bpEl.firstChild.nodeValue = d.bp.toFixed(0);
+  bpEl.classList.toggle("critical", d.bpDrop >= 30 || d.bp < bpCut);
+  document.getElementById("bpDrop").textContent = d.bpDrop.toFixed(1);
+  document.getElementById("bpCut").textContent  = bpCut.toFixed(0);
+
+  const rrEl = document.getElementById("rr");
+  rrEl.firstChild.nodeValue = d.rr.toFixed(0);
+  rrEl.classList.toggle("critical", d.peds ? d.rr >= rrCut : d.rr > rrCut);
+  document.getElementById("rrRule").textContent = `Cutoff: ${d.peds ? "\u2265" : ">"}${rrCut.toFixed(0)} bpm`;
+
+  const tempEl = document.getElementById("temp");
+  tempEl.firstChild.nodeValue = d.temp.toFixed(1);
+  tempEl.classList.toggle("critical", d.temp >= 38.0);
+
+  // Drip Rate & Bag
+  const rateEl = document.getElementById("rate");
+  rateEl.firstChild.nodeValue = d.rate.toFixed(0);
+  rateEl.classList.toggle("critical", critical);
+  rateEl.classList.toggle("alert", elevated && !critical);
+  document.getElementById("flow").textContent = d.flow.toFixed(0);
+  document.getElementById("infused").firstChild.nodeValue = d.infused.toFixed(0);
+  document.getElementById("drops").textContent = d.drops;
+
+  const volEl = document.getElementById("vol");
+  volEl.firstChild.nodeValue = d.scaleOk ? d.vol.toFixed(0) : "--";
+  const low = d.scaleOk && d.vol < LOW_VOLUME_ML;
+  volEl.classList.toggle("alert", low);
+  document.getElementById("bag").classList.toggle("low", low);
+  document.getElementById("bagFill").style.height = Math.max(0, Math.min(100, d.pct)) + "%";
+  document.getElementById("bagMark").style.bottom = (LOW_VOLUME_ML / BAG_ML * 100) + "%";
+
+  // Uptime
+  const m = Math.floor(d.up / 60), h = Math.floor(m / 60);
+  document.getElementById("uptime").textContent = h ? `${h}h ${m % 60}m` : `${m}m ${d.up % 60}s`;
+
+  // Banner
+  const banner = document.getElementById("banner");
+  if (d.prio > 0) {
+    banner.classList.add("show");
+    banner.classList.toggle("high", critical);
+    const subText = d.valveClosed
+      ? "Pinch valve LATCHED CLOSED. Inspect patient and stabilize vitals before releasing."
+      : (d.muted ? "Buzzer silenced. Condition is still active." : "Check the IV line and patient.");
+    banner.textContent = d.alarm;
+    const sm = document.createElement("small");
+    sm.textContent = subText;
+    banner.appendChild(sm);
+  } else {
+    banner.classList.remove("show", "high");
+  }
+
+  document.getElementById("btnMute").textContent = d.muted ? "Buzzer silenced" : "Silence buzzer";
+
+  if (appendTrace) {
+    history.push(d.rate);
+    while (history.length > HISTORY) history.shift();
+  }
+  drawTrace(critical ? "--crit" : elevated ? "--warn" : "--rate");
+}
+
+/* ==================================================================
+   Canvas Trace (Zero External Charting Libraries)
+================================================================== */
+const canvas = document.getElementById("trace");
+const ctx = canvas.getContext("2d");
+let lastColourVar = "--rate";
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function sizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width  = canvas.clientWidth  * dpr;
+  canvas.height = canvas.clientHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawTrace(lastColourVar);
+}
+
+function drawTrace(colourVar) {
+  lastColourVar = colourVar;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+
+  const peak = Math.max(RATE_MAX * 1.25, ...history, 1);
+  const y = v => h - (v / peak) * h;
+
+  ctx.fillStyle = "rgba(124,231,196,.055)";
+  ctx.fillRect(0, y(RATE_MAX), w, y(RATE_MIN) - y(RATE_MAX));
+  ctx.strokeStyle = css("--rule"); ctx.lineWidth = 1;
+  [RATE_MIN, RATE_MAX].forEach(v => {
+    ctx.beginPath();
+    ctx.moveTo(0, Math.round(y(v)) + .5);
+    ctx.lineTo(w, Math.round(y(v)) + .5);
+    ctx.stroke();
+  });
+
+  if (history.length < 2) return;
+  const step = w / (HISTORY - 1);
+  const x = i => w - (history.length - 1 - i) * step;
+  const colour = css(colourVar);
+
+  ctx.beginPath();
+  ctx.moveTo(x(0), h);
+  history.forEach((v, i) => ctx.lineTo(x(i), y(v)));
+  ctx.lineTo(x(history.length - 1), h);
+  ctx.closePath();
+  ctx.fillStyle = colour + "1f";
+  ctx.fill();
+
+  ctx.beginPath();
+  history.forEach((v, i) => i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)));
+  ctx.strokeStyle = colour; ctx.lineWidth = 2;
+  ctx.lineJoin = ctx.lineCap = "round";
+  ctx.stroke();
+
+  const lastX = x(history.length - 1), lastY = y(history[history.length - 1]);
+  ctx.beginPath(); ctx.arc(lastX, lastY, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = colour; ctx.fill();
+}
+
+/* ==================================================================
+   UI Wiring
+================================================================== */
+function setSliders(bp, rr, temp, rateVal) {
+  sim.bpTarget = bp; sim.rrTarget = rr; sim.tempTarget = temp;
+  if (rateVal !== undefined) sim.rateTarget = rateVal;
+  document.getElementById("slBp").value = bp;
+  document.getElementById("slRr").value = rr;
+  document.getElementById("slTemp").value = temp.toFixed(1);
+  document.getElementById("slRate").value = sim.rateTarget;
+  document.getElementById("rawBpVal").textContent = `${bp} mmHg`;
+  document.getElementById("rawRrVal").textContent = `${rr} bpm`;
+  document.getElementById("rawTempVal").textContent = `${temp.toFixed(1)} \u00B0C`;
+  document.getElementById("rawRateVal").textContent = `${sim.rateTarget} drops/min`;
+}
+
+document.getElementById("slBp").oninput = e => {
+  sim.bpTarget = Number(e.target.value);
+  document.getElementById("rawBpVal").textContent = `${sim.bpTarget} mmHg`;
+};
+document.getElementById("slRr").oninput = e => {
+  sim.rrTarget = Number(e.target.value);
+  document.getElementById("rawRrVal").textContent = `${sim.rrTarget} bpm`;
+};
+document.getElementById("slTemp").oninput = e => {
+  sim.tempTarget = Number(e.target.value);
+  document.getElementById("rawTempVal").textContent = `${sim.tempTarget.toFixed(1)} \u00B0C`;
+};
+document.getElementById("slRate").oninput = e => {
+  sim.rateTarget = Number(e.target.value);
+  document.getElementById("rawRateVal").textContent = `${sim.rateTarget} drops/min`;
+};
+
+document.getElementById("preNormal").onclick = () => {
+  document.getElementById("inMode").value = "0";
+  document.getElementById("inAge").value = "25";
+  document.getElementById("inBaseBp").value = "120";
+  sendCommand("profile:0:25:120");
+  setSliders(120, 14, 36.6, 32);
+  logEvent("Preset loaded: Normal Adult vitals.", "");
+};
+document.getElementById("preHypo").onclick = () => {
+  setSliders(76, 17, 36.6);
+  logEvent("Preset loaded: Anaphylactic Hypotension (BP 76 mmHg).", "log-warn");
+};
+document.getElementById("preTachy").onclick = () => {
+  setSliders(116, 28, 36.6);
+  logEvent("Preset loaded: Acute Tachypnea (RR 28 bpm).", "log-warn");
+};
+document.getElementById("preFever").onclick = () => {
+  setSliders(118, 16, 38.7);
+  logEvent("Preset loaded: Acute Febrile Reaction (38.7 \u00B0C).", "log-warn");
+};
+document.getElementById("preFalseDip").onclick = () => {
+  if (sim.falseDipTimer) clearTimeout(sim.falseDipTimer);
+  const prevBp = sim.bpTarget;
+  setSliders(68, sim.rrTarget, sim.tempTarget);
+  logEvent("Injecting 1.2s false BP dip (68 mmHg) to test EMA + 3s filter...", "log-warn");
+  sim.falseDipTimer = setTimeout(() => {
+    setSliders(prevBp >= 95 ? prevBp : 120, sim.rrTarget, sim.tempTarget);
+    sim.falseDipTimer = null;
+  }, 1200);
+};
+document.getElementById("prePeds").onclick = () => {
+  document.getElementById("inMode").value = "1";
+  document.getElementById("inAge").value = "4";
+  document.getElementById("inBaseBp").value = "95";
+  sendCommand("profile:1:4:95");
+  setSliders(95, 24, 36.7, 24);
+  logEvent("Preset loaded: Pediatric 4 yr (BP cut <78 mmHg, RR cut \u226540 bpm).", "log-ok");
+};
+
+document.getElementById("btnApplyProfile").onclick = () => {
+  const m = document.getElementById("inMode").value;
+  const a = parseFloat(document.getElementById("inAge").value) || 25;
+  const b = parseFloat(document.getElementById("inBaseBp").value) || 120;
+  sendCommand(`profile:${m}:${a}:${b}`);
+};
+document.getElementById("btnClamp").onclick   = () => sendCommand("clamp");
+document.getElementById("btnRelease").onclick = () => {
+  if (confirm("Confirm patient is stable and release the pinch valve?")) sendCommand("release");
+};
+document.getElementById("btnMute").onclick  = () => sendCommand("mute");
+document.getElementById("btnTare").onclick  = () => sendCommand("tare");
+document.getElementById("btnReset").onclick = () => {
+  if (confirm("Reset drop counter and infused total?")) sendCommand("reset");
+};
+document.getElementById("btnAudio").onclick = e => {
+  audioEnabled = !audioEnabled;
+  e.target.textContent = audioEnabled ? "Sound: On" : "Sound: Off";
+  if (audioEnabled) playBeep(660, 80);
+  updateBuzzerCadence(sim.lastPrio, Date.now() < sim.mutedUntil);
+};
+document.getElementById("btnClearLog").onclick = () => {
+  document.getElementById("eventLog").innerHTML = "";
+};
+
+window.addEventListener("resize", sizeCanvas);
+sizeCanvas();
+initConnection();
+setInterval(stepSimulator, 250);
+</script>
+</body>
+</html>
