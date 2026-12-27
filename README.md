@@ -1,7 +1,6 @@
-# Smart_Transfusion_Monitoring_System
 # TransfusionGuard — Smart Automated Transfusion & Infusion Safety System
 
-An ESP32-based closed-loop infusion and transfusion safety monitor that combines optical drip-rate tracking, load-cell fluid monitoring, real-time vital-sign anomaly detection, and an automated external mechanical pinch valve to halt flow during acute adverse reactions (such as anaphylaxis or acute febrile reactions).
+An ESP32-based closed-loop infusion and transfusion safety monitor that combines optical drip-rate tracking, load-cell fluid monitoring, vital-sign threshold logic (**vitals are currently simulated**), and an automated external mechanical pinch valve to halt flow during acute adverse reactions (such as anaphylaxis or acute febrile reactions).
 
 > **Disclaimer:** Student engineering prototype built for academic coursework (Multidisciplinary Project). **Not a certified medical device** and must not be used on patients or with real blood products. Test exclusively with water or saline.
 
@@ -13,7 +12,7 @@ An ESP32-based closed-loop infusion and transfusion safety monitor that combines
 * **Adult & Pediatric Profiles:** Live-configurable patient profile (Adult vs. Pediatric, exact age in years, and baseline systolic BP) directly from the bedside web dashboard.
 * **SpO₂ Deliberately Excluded from Auto-Cutoff:** Prevents nuisance false-positive stops in patients with pre-existing chronic pulmonary conditions.
 * **Software Noise Filtering (Zero Extra Analog Soldering):** Uses Exponential Moving Average (EMA) smoothing plus a **3-second breach persistence window** to reject momentary sensor spikes ("false downs") without needing analog RC filter hardware.
-* **Latched Fail-Safe & Manual Override:** Once clamped, the valve stays latched shut even if readings fluctuate back, until staff press the physical override button (`GPIO 27`) or click **Release valve** in the UI.
+* **Latched Cutoff & Manual Override:** Once clamped, the valve stays latched shut even if readings fluctuate back, until staff press the physical override button (`GPIO 27`). The latch is saved to flash, so a reset or brownout restarts clamped. The dashboard cannot release it. Note: an unpowered servo does not hold force, so total power loss is not covered without a spring-closed mechanism.
 * **Non-Invasive Sterile Occlusion:** External cam-lever pinch valve flattens standard PVC IV tubing from the outside—zero fluid contact.
 * **Offline-First Bedside Dashboard:** Single-file HTML/CSS/JS monitor (`index.html`) served directly from ESP32 `LittleFS` over WebSockets (`/ws`) with HTTP `/status` polling fallback and zero external CDN dependencies.
 
@@ -152,7 +151,9 @@ Install via **Arduino IDE → Library Manager**:
 cp TransfusionGuard/secrets.h.example TransfusionGuard/secrets.h
 ```
 
-Edit `TransfusionGuard/secrets.h` with your Wi-Fi SSID and password.
+Edit `TransfusionGuard/secrets.h` with your Wi-Fi SSID and password, and set `WEB_PIN` to protect profile, tare and reset changes (empty disables them). The PIN travels over plain HTTP, so use a trusted network.
+
+The scale zero is saved. On first boot the hook must be empty; afterwards use **Zero scale** or serial `t`, also with the hook empty.
 
 ### 3. Flash Firmware & LittleFS Dashboard
 1. Open `TransfusionGuard/TransfusionGuard.ino` in Arduino IDE, select your **ESP32 Dev Module** board and COM port, and click **Upload**.
@@ -202,3 +203,17 @@ You can test the full EMA filter, 3-second persistence window, latched clamp, an
 - [ ] Wire and integrate physical `MAX30102` (HR) and `MAX30205` / `DS18B20` (Temp) drivers into `readVitals()`
 - [ ] Print and torque-test 3D-printed pinch valve enclosure on water-filled PVC IV tubing
 - [ ] Add optional remote alert webhook (Telegram / MQTT) when lab internet is available
+
+---
+
+## Validation (fill in with measured results)
+
+Test with water or saline only.
+
+| Test | Method | Result |
+| :--- | :--- | :--- |
+| Drop counting accuracy | Count 100 drops by eye vs. dashboard | |
+| Scale error | Known weights: 100 g, 250 g, 500 g | |
+| Clamp response time | Select preset `2`, time until valve closes | |
+| Occlusion | Clamp for 5 min, check for any drip | |
+| Restart while clamped | Clamp, power-cycle, confirm it stays clamped | |
